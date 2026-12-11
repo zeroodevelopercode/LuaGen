@@ -54,7 +54,7 @@ export default function App() {
   const [selectedId, setSelectedId] = useState(project.blocks[0]?.id ?? null)
   const [activeTab, setActiveTab] = useState('workspace')
   const [search, setSearch] = useState('')
-  const [mobilePanel, setMobilePanel] = useState('blocks')
+  const [mobilePanel, setMobilePanel] = useState('canvas')
   const [menuOpen, setMenuOpen] = useState(false)
   const [toast, setToast] = useState('')
   const importRef = useRef(null)
