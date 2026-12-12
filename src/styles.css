@@ -548,3 +548,76 @@ button:focus:not(:focus-visible){outline:none}
  .server-floating-header.terminal-header-reveal .monitoring-back{width:34px;height:38px;flex-basis:34px;}
  .xterm-host .xterm{margin-top:-24px!important;height:calc(100% + 24px)!important;}
 }
+
+
+/* Keep the page header pinned while the content scrolls */
+.server-floating-header:not(.terminal-header-reveal){
+  position:sticky!important;
+  top:12px!important;
+  z-index:1500!important;
+  margin-top:12px!important;
+}
+
+/* Terminal spacing and named-session controls */
+.xterm-host .xterm{
+  margin-top:-12px!important;
+  height:calc(100% + 12px)!important;
+}
+@media(max-width:620px){
+  .xterm-host .xterm{
+    margin-top:-16px!important;
+    height:calc(100% + 16px)!important;
+  }
+}
+.terminal-remove-session{
+  width:100%;
+  min-height:42px;
+  margin-top:8px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  border:1px solid #70414a;
+  border-radius:11px;
+  background:#3a2027;
+  color:#ffb5bd;
+  font-size:11px;
+  font-weight:700;
+}
+.terminal-remove-session:active{background:#512832}
+.terminal-create-modal{gap:12px}
+.terminal-session-name-field{
+  display:grid;
+  gap:8px;
+  margin-top:8px;
+  color:#cbd3e1;
+  font-size:10px;
+  font-weight:600;
+}
+.terminal-session-name-field input{
+  width:100%;
+  height:43px;
+  padding:0 12px;
+  border:1px solid #3a4657;
+  border-radius:10px;
+  outline:none;
+  background:#121720;
+  color:#edf2fa;
+  font-size:12px;
+}
+.terminal-session-name-field input:focus{border-color:#8fa7cb}
+.terminal-create-actions{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:8px}
+.terminal-create-actions .terminal-info-close{margin:0}
+.terminal-create-submit{
+  min-height:42px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:7px;
+  border:0;
+  border-radius:11px;
+  background:#e8edf5;
+  color:#1c222c;
+  font-size:11px;
+  font-weight:700;
+}
