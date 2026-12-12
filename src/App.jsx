@@ -110,6 +110,7 @@ function PageHeader({ title, icon: Icon, active, search, onSearchChange, toolsMe
   const canSearch = active === 'servers'
   const canShowTools = active === 'overview'
   const isMonitoring = active === 'monitoring'
+  const isTerminal = active === 'terminal'
   return <header className={searchOpen && canSearch ? 'server-floating-header header-search-open' : 'server-floating-header'}>
     <div className="server-header-default">
       <span className="server-header-icon"><Icon size={21} strokeWidth={2}/></span>
@@ -117,7 +118,7 @@ function PageHeader({ title, icon: Icon, active, search, onSearchChange, toolsMe
         {previous && <span key={previous + '-out'} className="header-title-out">{previous}</span>}
         <span key={shown + '-in'} className="header-title-in">{shown}</span>
       </div>
-      {canSearch ? <button className="header-search-trigger" type="button" aria-label="Cari server" onClick={() => setSearchOpen(true)}><Search size={20}/></button> : canShowTools ? <button className={toolsMenuOpen ? 'header-tools-trigger is-open' : 'header-tools-trigger'} type="button" aria-label="Buka menu fitur VPS" aria-expanded={toolsMenuOpen} onClick={onToggleTools}><span/><span/><span/></button> : isMonitoring ? <button className="monitoring-back" type="button" aria-label="Kembali" onClick={onBack}><ArrowRight size={21}/></button> : <span className="server-header-right" aria-hidden="true"/>}
+      {canSearch ? <button className="header-search-trigger" type="button" aria-label="Cari server" onClick={() => setSearchOpen(true)}><Search size={20}/></button> : canShowTools ? <button className={toolsMenuOpen ? 'header-tools-trigger is-open' : 'header-tools-trigger'} type="button" aria-label="Buka menu fitur VPS" aria-expanded={toolsMenuOpen} onClick={onToggleTools}><span/><span/><span/></button> : (isMonitoring || isTerminal) ? <button className="monitoring-back" type="button" aria-label="Kembali" onClick={onBack}><ArrowRight size={21}/></button> : <span className="server-header-right" aria-hidden="true"/>}
     </div>
     {canSearch && <div className="server-header-search">
       <span className="header-search-icon"><Search size={20}/></span>
