@@ -2,7 +2,7 @@
   "name": "VPS Placer",
   "short_name": "VPS Placer",
   "description": "A simple VPS control center",
-  "start_url": "/",
+  "start_url": "./",
   "display": "standalone",
   "background_color": "#111318",
   "theme_color": "#111318",
