@@ -165,6 +165,19 @@ function LiveTerminal({ token, serverId, sessionId, themeName, fontSize, onTheme
     const resize = () => { try { fit.fit(); const ws = socketRef.current; if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'resize', cols: terminal.cols, rows: terminal.rows })) } catch {} }
     const observer = new ResizeObserver(resize)
     observer.observe(hostRef.current)
+    const viewport = window.visualViewport
+    const syncViewport = () => {
+      requestAnimationFrame(() => {
+        if (hostRef.current && viewport) {
+          hostRef.current.style.height = viewport.height + 'px'
+          hostRef.current.style.transform = 'translateY(' + viewport.offsetTop + 'px)'
+        }
+        resize()
+        terminal.scrollToBottom()
+      })
+    }
+    viewport?.addEventListener('resize', syncViewport)
+    viewport?.addEventListener('scroll', syncViewport)
     const connect = async () => {
       try {
         const data = await apiRequest('/api/terminal/ticket', { token, method: 'POST', body: JSON.stringify({ serverId, sessionId }) })
@@ -180,18 +193,18 @@ function LiveTerminal({ token, serverId, sessionId, themeName, fontSize, onTheme
         })
         socket.addEventListener('close', () => setConnection('disconnected'))
         socket.addEventListener('error', () => setConnection('error'))
-        terminal.onData(data => { if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'input', data })) })
+        terminal.onData(data => { terminal.scrollToBottom(); if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'input', data })) })
         terminal.onResize(({ cols, rows }) => { if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'resize', cols, rows })) })
       } catch (error) { setConnection('error'); terminal.writeln('\x1b[31m' + String(error.message || 'Tidak dapat membuat koneksi SSH') + '\x1b[0m') }
     }
     resize()
     connect()
-    return () => { observer.disconnect(); try { socketRef.current?.close() } catch {}; terminal.dispose(); terminalRef.current = null; fitRef.current = null }
+    return () => { observer.disconnect(); viewport?.removeEventListener('resize', syncViewport); viewport?.removeEventListener('scroll', syncViewport); try { socketRef.current?.close() } catch {}; terminal.dispose(); terminalRef.current = null; fitRef.current = null }
   }, [token, serverId, sessionId])
   useEffect(() => { if (terminalRef.current) { terminalRef.current.options.fontSize = fontSize; terminalRef.current.options.theme = themes[themeName] || themes.midnight; fitRef.current?.fit() } }, [fontSize, themeName])
   return <div className={'live-terminal-wrap theme-' + themeName}>
     {(connection !== 'connected' || !hasOutput) && <div className="terminal-status-center"><span className={'terminal-status-text ' + connection}>{connection === 'connected' ? 'CONNECTED' : connection === 'connecting' ? 'CONNECTING' : connection === 'disconnected' ? 'CLOSED' : 'CONNECTION ERROR'}</span></div>}
-    <div className="xterm-host" ref={hostRef} onClick={() => terminalRef.current?.focus()}/>
+    <div className="xterm-host" ref={hostRef} onClick={() => { terminalRef.current?.focus(); terminalRef.current?.scrollToBottom(); requestAnimationFrame(() => { try { fitRef.current?.fit(); terminalRef.current?.scrollToBottom() } catch {} }) }}/>
   </div>
 }
 
