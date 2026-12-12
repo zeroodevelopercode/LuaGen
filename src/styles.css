@@ -228,3 +228,32 @@ button:focus:not(:focus-visible){outline:none}
 .fingerprint-box p{font-size:10px;line-height:1.6;color:#aab1bf;margin:0}
 .fingerprint-box .btn{justify-self:start}
 @media(max-width:620px){.auth-screen{padding:18px}.auth-panel{padding:23px 20px;border-radius:15px}.auth-panel h1{font-size:21px}}
+
+
+/* Info VPS header tools menu */
+.server-floating-header{overflow:visible}
+.server-floating-header.header-search-open{overflow:hidden}
+.header-tools-trigger{width:42px;height:42px;border:0;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:transparent;color:#dce6f7;cursor:pointer;transition:background .2s ease,transform .25s ease}
+.header-tools-trigger:hover,.header-tools-trigger.is-open{background:#303a4a}
+.header-tools-trigger:active{transform:scale(.92)}
+.header-tools-trigger span{display:block;width:17px;height:2px;border-radius:3px;background:currentColor;transition:transform .24s ease,opacity .18s ease}
+.header-tools-trigger.is-open span:first-child{transform:translateY(6px) rotate(45deg)}
+.header-tools-trigger.is-open span:nth-child(2){opacity:0;transform:scaleX(.3)}
+.header-tools-trigger.is-open span:last-child{transform:translateY(-6px) rotate(-45deg)}
+.header-tools-menu{position:absolute;z-index:80;top:calc(100% + 9px);right:9px;width:min(260px,calc(100vw - 42px));padding:7px;border:1px solid #414958;border-radius:17px;background:rgba(29,33,41,.98);box-shadow:0 18px 48px #0009;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);transform-origin:top right;animation:toolsMenuIn .24s cubic-bezier(.2,.8,.2,1) both}
+.header-tools-menu button{width:100%;min-height:58px;display:flex;align-items:center;gap:12px;padding:9px 10px;border:0;border-radius:11px;background:transparent;color:#cbd5e5;text-align:left;transition:background .18s ease,transform .24s cubic-bezier(.2,.8,.2,1),opacity .2s ease}
+.header-tools-menu button:hover,.header-tools-menu button:active{background:#303846}
+.header-tools-menu button>svg:first-child{flex:none;color:#c5d2e9}
+.header-tools-menu button>svg:last-child{margin-left:auto;color:#78869c}
+.header-tools-menu button>span{display:grid;gap:3px;min-width:0}
+.header-tools-menu button strong{font-size:12px;font-weight:600;color:#eef1f7}
+.header-tools-menu button small{font-size:10px;color:#929dad}
+.header-tools-menu.is-closing{pointer-events:none;animation:toolsMenuOut .26s cubic-bezier(.4,0,.8,.3) both}
+.header-tools-menu.is-closing button{opacity:0;transform:translate3d(0,-76px,0) scale(.78);transform-origin:top right}
+.header-tools-menu.is-closing button:nth-child(1){transition-delay:0ms}
+.header-tools-menu.is-closing button:nth-child(2){transition-delay:25ms}
+.header-tools-menu.is-closing button:nth-child(3){transition-delay:50ms}
+@keyframes toolsMenuIn{from{opacity:0;transform:translate3d(0,-8px,0) scale(.94)}to{opacity:1;transform:translate3d(0,0,0) scale(1)}}
+@keyframes toolsMenuOut{0%{opacity:1;transform:translate3d(0,0,0) scale(1)}100%{opacity:0;transform:translate3d(0,-12px,0) scale(.94)}}
+@media(max-width:620px){.header-tools-trigger{width:40px;height:40px}.header-tools-menu{right:7px;top:calc(100% + 8px);width:min(250px,calc(100vw - 38px))}}
+@media(prefers-reduced-motion:reduce){.header-tools-trigger,.header-tools-trigger span,.header-tools-menu,.header-tools-menu button{transition:none!important;animation:none!important}}
