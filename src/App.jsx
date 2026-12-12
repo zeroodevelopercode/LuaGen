@@ -42,7 +42,7 @@ function PageHeader({ title, icon: Icon }) {
     setShown(title)
     const timer = window.setTimeout(() => setPrevious(''), 340)
     return () => window.clearTimeout(timer)
-  }, [title, shown])
+  }, [title])
   return <header className="server-floating-header">
     <span className="server-header-icon"><Icon size={21} strokeWidth={2}/></span>
     <div className="server-header-title" aria-live="polite">
