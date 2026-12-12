@@ -6,6 +6,7 @@ import path from 'node:path'
 import net from 'node:net'
 import dns from 'node:dns/promises'
 import { Client } from 'ssh2'
+import { WebSocketServer } from 'ws'
 
 const scrypt = promisify(scryptCallback)
 const port = Number(process.env.PORT || 3001)
@@ -20,6 +21,10 @@ if (encryptionKey.length !== 32) throw new Error('VPS_PLACER_ENCRYPTION_KEY must
 let store = { users: [], servers: [], sessions: [] }
 let writeQueue = Promise.resolve()
 const attempts = new Map()
+const terminalTickets = new Map()
+const activeTerminalSockets = new Map()
+const MAX_TERMINALS_PER_USER = 4
+const TERMINAL_TICKET_TTL = 30_000
 
 async function loadStore() {
   await fs.mkdir(dataDir, { recursive: true })
@@ -262,6 +267,21 @@ const server = http.createServer(async (req, res) => {
     const user = findSession(req)
     if (!user) return send(res, 401, { error: 'Sesi berakhir. Silakan masuk kembali.' })
 
+    if (req.method === 'POST' && url.pathname === '/api/terminal/ticket') {
+      const body = await readBody(req)
+      const serverId = String(body.serverId || '')
+      const sessionId = String(body.sessionId || '')
+      if (!/^[0-9a-f-]{36}$/i.test(serverId) || !/^session-[a-zA-Z0-9-]{1,80}$/.test(sessionId)) return send(res, 400, { error: 'Identitas sesi terminal tidak valid.' })
+      const record = store.servers.find(item => item.id === serverId && item.userId === user.id)
+      if (!record) return send(res, 404, { error: 'Server tidak ditemukan.' })
+      if (!record.hostKeyFingerprint) return send(res, 409, { error: 'Verifikasi host key VPS terlebih dahulu.' })
+      const activeCount = [...activeTerminalSockets.values()].filter(item => item.userId === user.id).length
+      if (activeCount >= MAX_TERMINALS_PER_USER) return send(res, 429, { error: 'Batas sesi terminal aktif tercapai.' })
+      const ticket = randomBytes(32).toString('base64url')
+      terminalTickets.set(tokenHash(ticket), { userId: user.id, serverId, sessionId, expiresAt: Date.now() + TERMINAL_TICKET_TTL })
+      return send(res, 200, { ticket, expiresIn: TERMINAL_TICKET_TTL })
+    }
+
     if (req.method === 'GET' && url.pathname === '/api/auth/me') {
       return send(res, 200, { user: { id: user.id, email: user.email } })
     }
@@ -348,4 +368,89 @@ const server = http.createServer(async (req, res) => {
 })
 
 await loadStore()
+const websocketServer = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 })
+server.on('upgrade', (req, socket, head) => {
+  const origin = req.headers.origin
+  if (origin && !allowedOrigins.has(origin)) { socket.write('HTTP/1.1 403 Forbidden\r\n\r\n'); socket.destroy(); return }
+  const url = new URL(req.url, 'http://localhost')
+  if (url.pathname !== '/api/terminal') { socket.write('HTTP/1.1 404 Not Found\r\n\r\n'); socket.destroy(); return }
+  const ticket = String(url.searchParams.get('ticket') || '')
+  const ticketKey = tokenHash(ticket)
+  const grant = terminalTickets.get(ticketKey)
+  terminalTickets.delete(ticketKey)
+  if (!grant || grant.expiresAt < Date.now()) { socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); socket.destroy(); return }
+  websocketServer.handleUpgrade(req, socket, head, ws => websocketServer.emit('connection', ws, req, grant))
+})
+
+websocketServer.on('connection', (ws, req, grant) => {
+  const record = store.servers.find(item => item.id === grant.serverId && item.userId === grant.userId)
+  if (!record || !record.hostKeyFingerprint) { ws.close(1008, 'Server tidak tersedia atau host key belum diverifikasi'); return }
+  const activeKey = grant.userId + ':' + grant.sessionId
+  if (activeTerminalSockets.has(activeKey)) { ws.close(1008, 'Sesi terminal sudah terbuka'); return }
+  const client = new Client()
+  let stream = null
+  let closed = false
+  const cleanup = () => {
+    if (closed) return
+    closed = true
+    activeTerminalSockets.delete(activeKey)
+    try { stream?.close() } catch {}
+    try { client.end() } catch {}
+  }
+  activeTerminalSockets.set(activeKey, { userId: grant.userId, ws, cleanup })
+  ws.on('close', cleanup)
+  ws.on('error', cleanup)
+  client.on('error', error => {
+    if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: 'error', message: String(error.message || 'Koneksi SSH gagal').slice(0, 180) }))
+    cleanup()
+    if (ws.readyState === ws.OPEN) ws.close(1011, 'Koneksi SSH gagal')
+  })
+  client.on('ready', () => {
+    client.shell({ term: 'xterm-256color', cols: 100, rows: 30 }, (error, shell) => {
+      if (error) {
+        if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: 'error', message: 'Tidak dapat membuka shell SSH.' }))
+        cleanup()
+        if (ws.readyState === ws.OPEN) ws.close(1011, 'Shell SSH gagal')
+        return
+      }
+      stream = shell
+      shell.on('data', data => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: 'output', data: data.toString('base64') })) })
+      shell.on('close', () => { if (ws.readyState === ws.OPEN) ws.close(1000, 'Shell ditutup'); cleanup() })
+      if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: 'ready', username: record.username }))
+    })
+  })
+  ws.on('message', raw => {
+    if (!stream || closed) return
+    let message
+    try { message = JSON.parse(raw.toString()) } catch { return }
+    if (message.type === 'input' && typeof message.data === 'string' && message.data.length <= 8192) stream.write(message.data)
+    else if (message.type === 'resize') {
+      const cols = Math.max(20, Math.min(300, Number(message.cols) || 100))
+      const rows = Math.max(5, Math.min(120, Number(message.rows) || 30))
+      stream.setWindow(rows, cols, 0, 0)
+    }
+  })
+  resolvePublicHost(record.host).then(host => {
+    if (closed) return
+    client.connect({
+      host, port: record.port, username: record.username, password: decryptSecret(record.secret), readyTimeout: 20000,
+      hostVerifier: key => {
+        const fingerprint = createHash('sha256').update(key).digest('base64')
+        const expected = Buffer.from(record.hostKeyFingerprint || '')
+        const actual = Buffer.from(fingerprint)
+        return expected.length === actual.length && timingSafeEqual(expected, actual)
+      }
+    })
+  }).catch(error => {
+    if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: 'error', message: String(error.message || 'Host VPS tidak dapat dijangkau').slice(0, 180) }))
+    cleanup()
+    if (ws.readyState === ws.OPEN) ws.close(1011, 'Host VPS tidak dapat dijangkau')
+  })
+})
+
+setInterval(() => {
+  const now = Date.now()
+  for (const [key, ticket] of terminalTickets) if (ticket.expiresAt <= now) terminalTickets.delete(key)
+}, 60_000).unref()
+
 server.listen(port, '127.0.0.1', () => console.log(`VPS Placer API listening on ${port}; loaded ${store.servers.length} server profiles`))
