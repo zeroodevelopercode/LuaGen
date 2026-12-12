@@ -283,10 +283,10 @@ export default function App() {
         {active === 'overview' && <>
           {current ? <>
             <div className="server-info-summary">
-              <div><span>Status koneksi</span><strong className="status-pill neutral"><i/>{current.status}</strong></div>
+              <div><span>Status koneksi</span><strong className={`status-pill ${/connected|online|aktif|berhasil/i.test(current.status || '') ? 'connected' : 'disconnected'}`}><i/>{current.status}</strong></div>
               <div><span>SSH username</span><strong>{current.username || 'root'}</strong></div>
               <div><span>Alamat server</span><strong>{current.host}:{current.port || '22'}</strong></div>
-              <div><span>Host key</span><strong>{current.hostKeyTrusted ? 'Terverifikasi' : current.hostKeyPending ? 'Menunggu persetujuan' : 'Belum diverifikasi'}</strong></div>
+              <div><span>Host key</span><strong><span className={current.hostKeyTrusted ? 'verification-mark verified' : 'verification-mark unverified'}>{current.hostKeyTrusted ? 'Terverifikasi' : current.hostKeyPending ? 'Menunggu persetujuan' : 'Belum diverifikasi'}</span></strong></div>
             </div>
             <div className="section-head"><div><h2>Resource server</h2><p>Data live akan tersedia setelah sesi SSH aktif.</p></div></div>
             <div className="stats-grid"><Stat icon={Cpu} label="CPU usage" value="—" sub="Menunggu sesi SSH" progress={0}/><Stat icon={Database} label="Memory" value="—" sub="Menunggu sesi SSH" progress={0}/><Stat icon={HardDrive} label="Storage" value="—" sub="Menunggu sesi SSH" progress={0}/><Stat icon={Wifi} label="Network" value="—" sub="Belum ada sesi aktif" progress={0}/></div>
