@@ -140,8 +140,36 @@ async function resolvePublicHost(host) {
   return publicRecord.address
 }
 
+async function probeTcp(host, port, timeoutMs = 7000) {
+  const startedAt = Date.now()
+  return new Promise((resolve, reject) => {
+    const socket = net.createConnection({ host, port })
+    let settled = false
+    const finish = (error) => {
+      if (settled) return
+      settled = true
+      socket.destroy()
+      if (error) {
+        error.stage = 'tcp'
+        reject(error)
+      } else {
+        resolve({ tcp: 'reachable', tcpMs: Date.now() - startedAt })
+      }
+    }
+    socket.setTimeout(timeoutMs)
+    socket.once('connect', () => finish())
+    socket.once('timeout', () => {
+      const error = new Error('TCP connection timed out')
+      error.code = 'tcp_timeout'
+      finish(error)
+    })
+    socket.once('error', finish)
+  })
+}
+
 async function connectSsh(record) {
   const address = await resolvePublicHost(record.host)
+  const tcp = await probeTcp(address, record.port)
   const password = decryptSecret(record.secret)
   return new Promise((resolve, reject) => {
     const client = new Client()
@@ -153,13 +181,14 @@ async function connectSsh(record) {
       settled = true
       client.end()
       if (error && hostKeyMismatch) error.hostKeyMismatch = true
-      error ? reject(error) : resolve(result)
+      if (error && !error.stage) error.stage = 'ssh-handshake'
+      error ? reject(error) : resolve({ ...result, diagnostics: { ...tcp, ssh: result.authenticated ? 'authenticated' : 'host-key-received' } })
     }
     client.on('error', error => finish(error))
-    client.on('ready', () => finish(null, { fingerprint }))
+    client.on('ready', () => finish(null, { fingerprint, authenticated: true }))
     client.connect({
       host: address, port: record.port, username: record.username, password,
-      readyTimeout: 12000,
+      readyTimeout: 20000,
       hostVerifier: key => {
         fingerprint = createHash('sha256').update(key).digest('base64')
         if (!record.hostKeyFingerprint) {
@@ -273,18 +302,23 @@ const server = http.createServer(async (req, res) => {
           record.pendingFingerprint = result.fingerprint
           record.status = 'Awaiting host-key approval'
           await saveStore()
-          return send(res, 200, { ok: true, connected: true, trusted: false, fingerprint: result.fingerprint, message: 'Periksa fingerprint host SSH lalu setujui sebelum koneksi berikutnya.' })
+          return send(res, 200, { ok: true, connected: true, trusted: false, fingerprint: result.fingerprint, diagnostics: result.diagnostics, message: 'Periksa fingerprint host SSH lalu setujui sebelum koneksi berikutnya.' })
         }
         record.status = 'Connected'
         record.lastConnectedAt = new Date().toISOString()
         await saveStore()
-        return send(res, 200, { ok: true, connected: true, trusted: true, server: publicServer(record) })
+        return send(res, 200, { ok: true, connected: true, trusted: true, diagnostics: result.diagnostics, server: publicServer(record) })
       } catch (error) {
         record.status = 'Connection failed'
         await saveStore()
         const code = String(error.code || error.level || '').replace(/[^A-Z0-9_]/gi, '').slice(0, 40)
-        console.warn('SSH connection failed:', JSON.stringify({ code: code || 'SSH_ERROR', hostKeyMismatch: Boolean(error.hostKeyMismatch), message: String(error.message || 'Unknown SSH error').slice(0, 180) }))
-        if (error.hostKeyMismatch) return send(res, 502, { error: 'Host key benar-benar berbeda dari fingerprint yang sudah dipercaya. Koneksi ditolak.' })
+        const stage = error.stage || 'ssh'
+        console.warn('SSH connection failed:', JSON.stringify({ stage, code: code || 'SSH_ERROR', hostKeyMismatch: Boolean(error.hostKeyMismatch), message: String(error.message || 'Unknown SSH error').slice(0, 180) }))
+        if (error.hostKeyMismatch) return send(res, 502, { stage: 'host-key', error: 'Host key berbeda dari fingerprint yang sudah dipercaya. Koneksi ditolak.' })
+        if (stage === 'tcp' && error.code === 'tcp_timeout') return send(res, 502, { stage, error: 'TCP timeout: port VPS tidak merespons dari Railway.' })
+        if (stage === 'tcp' && error.code === 'ECONNREFUSED') return send(res, 502, { stage, error: 'TCP ditolak: tidak ada layanan yang menerima koneksi pada port ini.' })
+        if (stage === 'tcp') return send(res, 502, { stage, error: 'Gagal menjangkau port VPS dari Railway.', code })
+        if (error.code === 'clienttimeout') return send(res, 502, { stage: 'ssh-handshake', error: 'TCP tersambung, tetapi server tidak menyelesaikan SSH handshake. Periksa layanan SSH dan kompatibilitas protokol.' })
         if (/authentication|all configured authentication methods failed/i.test(error.message || '')) {
           return send(res, 502, { error: 'Autentikasi SSH gagal. Periksa username root dan password VPS.' })
         }
