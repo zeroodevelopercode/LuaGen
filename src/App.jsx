@@ -32,23 +32,33 @@ function AddServer({ onAdd }) {
   </section>
 }
 
-function PageHeader({ title, icon: Icon }) {
+function PageHeader({ title, icon: Icon, active, search, onSearchChange }) {
   const [shown, setShown] = useState(title)
   const [previous, setPrevious] = useState('')
+  const [searchOpen, setSearchOpen] = useState(false)
   useEffect(() => {
     if (title === shown) return
     setPrevious(shown)
     setShown(title)
+    setSearchOpen(false)
     const timer = window.setTimeout(() => setPrevious(''), 340)
     return () => window.clearTimeout(timer)
   }, [title])
-  return <header className="server-floating-header">
-    <span className="server-header-icon"><Icon size={21} strokeWidth={2}/></span>
-    <div className="server-header-title" aria-live="polite">
-      {previous && <span key={previous + '-out'} className="header-title-out">{previous}</span>}
-      <span key={shown + '-in'} className="header-title-in">{shown}</span>
+  const canSearch = active === 'servers'
+  return <header className={searchOpen && canSearch ? 'server-floating-header header-search-open' : 'server-floating-header'}>
+    <div className="server-header-default">
+      <span className="server-header-icon"><Icon size={21} strokeWidth={2}/></span>
+      <div className="server-header-title" aria-live="polite">
+        {previous && <span key={previous + '-out'} className="header-title-out">{previous}</span>}
+        <span key={shown + '-in'} className="header-title-in">{shown}</span>
+      </div>
+      {canSearch ? <button className="header-search-trigger" type="button" aria-label="Cari server" onClick={() => setSearchOpen(true)}><Search size={20}/></button> : <span className="server-header-right" aria-hidden="true"/>}
     </div>
-    <span className="server-header-right" aria-hidden="true"/>
+    {canSearch && <div className="server-header-search">
+      <span className="header-search-icon"><Search size={20}/></span>
+      <input autoFocus={searchOpen} aria-label="Cari server" placeholder="Cari server..." value={search} onChange={e => onSearchChange(e.target.value)}/>
+      <button className="header-search-close" type="button" aria-label="Tutup pencarian" onClick={() => {setSearchOpen(false);onSearchChange('')}}><X size={19}/></button>
+    </div>}
   </header>
 }
 
@@ -83,7 +93,7 @@ export default function App() {
 
   return <div className="app-shell">
     <main className="main-area">
-      <PageHeader title={currentHeader.title} icon={Server}/>
+      <PageHeader title={currentHeader.title} icon={Server} active={active} search={search} onSearchChange={setSearch}/>
       <div className="page-content page-transition" key={active}>
         {active === 'overview' && <>
 {current ? <><div className="server-info-summary"><div><span>Status koneksi</span><strong className="status-pill neutral"><i/>{current.status}</strong></div><div><span>SSH username</span><strong>{current.username || 'root'}</strong></div><div><span>Alamat server</span><strong>{current.host}:{current.port || '22'}</strong></div><div><span>Sistem operasi</span><strong>{current.os || 'Belum terdeteksi'}</strong></div></div>
@@ -93,7 +103,6 @@ export default function App() {
         </>}        {active === 'add' && <AddServer onAdd={addServer}/>}
         {active === 'servers' && <>
           <div className="server-page-action"><button className="btn primary" onClick={() => setActive('add')}><Plus size={17}/> Add VPS</button></div>
-          <div className="server-toolbar"><div className="filter-search"><Search size={16}/><input placeholder="Cari server..." value={search} onChange={e => setSearch(e.target.value)}/></div><span>{filtered.length} / {servers.length}</span></div>
           <div className="server-list-layout"><aside className="server-list-sidebar"><div className="server-list-label">SERVER LIST</div>{filtered.map(s => <button key={s.id} className={selected === s.id ? 'server-list-item selected' : 'server-list-item'} onClick={() => {setSelected(s.id);setActive('overview')}}><span className="server-card-icon"><Server size={19}/></span><span className="server-list-copy"><strong>{s.name}</strong><small>{s.host}</small><small className="server-list-status">{s.status}</small></span><ChevronRight size={17}/></button>)}{!filtered.length && <div className="server-list-empty">Belum ada server.</div>}</aside><section className="server-list-placeholder"><Server size={27}/><strong>Pilih server VPS</strong><span>Pilih salah satu server di sebelah kiri untuk membuka Info VPS.</span></section></div>
         </>}        {active === 'terminal' && <><div className="page-heading"><div><span className="eyebrow">SERVER TOOLS</span><h1>Terminal</h1><p>A clean SSH terminal workspace.</p></div><button className="btn secondary" onClick={() => setActive('servers')}><Server size={16}/> Choose server</button></div><div className="terminal-window"><div className="terminal-title"><div className="traffic"><i/><i/><i/></div><span>{current?.name || 'No server selected'} · SSH terminal</span><span className="terminal-state">NOT CONNECTED</span></div><div className="terminal-body"><div className="terminal-welcome">VPS Placer Terminal <span>v0.1.0</span></div><p>Secure session will appear here after SSH backend connection is configured.</p><div className="terminal-prompt"><span>vps-placer</span><b>~</b><i>$</i><span className="cursor"/></div></div></div></>}
         {active === 'files' && <ToolPlaceholder icon={Folder} title="File manager" text="Browse, upload, download, and organize files on your VPS." detail="Remote file access will be available after the secure SSH service is implemented."/>}
