@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity, Bell, ChevronRight, CircleHelp, Cpu, Database, Folder, HardDrive,
   Plus, Power, Search, Server, Settings, ShieldCheck, Terminal, Wifi, X,
@@ -95,7 +95,7 @@ function AddServer({ onAdd }) {
   </section>
 }
 
-function PageHeader({ title, icon: Icon, active, search, onSearchChange }) {
+function PageHeader({ title, icon: Icon, active, search, onSearchChange, toolsMenuOpen, toolsMenuClosing, onToggleTools, onNavigateTool }) {
   const [shown, setShown] = useState(title)
   const [previous, setPrevious] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
@@ -108,6 +108,7 @@ function PageHeader({ title, icon: Icon, active, search, onSearchChange }) {
     return () => window.clearTimeout(timer)
   }, [title])
   const canSearch = active === 'servers'
+  const canShowTools = active === 'overview'
   return <header className={searchOpen && canSearch ? 'server-floating-header header-search-open' : 'server-floating-header'}>
     <div className="server-header-default">
       <span className="server-header-icon"><Icon size={21} strokeWidth={2}/></span>
@@ -115,12 +116,17 @@ function PageHeader({ title, icon: Icon, active, search, onSearchChange }) {
         {previous && <span key={previous + '-out'} className="header-title-out">{previous}</span>}
         <span key={shown + '-in'} className="header-title-in">{shown}</span>
       </div>
-      {canSearch ? <button className="header-search-trigger" type="button" aria-label="Cari server" onClick={() => setSearchOpen(true)}><Search size={20}/></button> : <span className="server-header-right" aria-hidden="true"/>}
+      {canSearch ? <button className="header-search-trigger" type="button" aria-label="Cari server" onClick={() => setSearchOpen(true)}><Search size={20}/></button> : canShowTools ? <button className={toolsMenuOpen ? 'header-tools-trigger is-open' : 'header-tools-trigger'} type="button" aria-label="Buka menu fitur VPS" aria-expanded={toolsMenuOpen} onClick={onToggleTools}><span/><span/><span/></button> : <span className="server-header-right" aria-hidden="true"/>}
     </div>
     {canSearch && <div className="server-header-search">
       <span className="header-search-icon"><Search size={20}/></span>
       <input autoFocus={searchOpen} aria-label="Cari server" placeholder="Cari server..." value={search} onChange={e => onSearchChange(e.target.value)}/>
       <button className="header-search-close" type="button" aria-label="Tutup pencarian" onClick={() => {setSearchOpen(false);onSearchChange('')}}><X size={19}/></button>
+    </div>}
+    {canShowTools && toolsMenuOpen && <div className={toolsMenuClosing ? 'header-tools-menu is-closing' : 'header-tools-menu'} aria-label="Fitur VPS">
+      <button type="button" onClick={() => onNavigateTool('terminal')}><Terminal size={18}/><span><strong>Terminal</strong><small>SSH command line</small></span><ChevronRight size={16}/></button>
+      <button type="button" onClick={() => onNavigateTool('files')}><Folder size={18}/><span><strong>File Manager</strong><small>Kelola file server</small></span><ChevronRight size={16}/></button>
+      <button type="button" onClick={() => onNavigateTool('monitoring')}><Gauge size={18}/><span><strong>Monitoring</strong><small>Resource & aktivitas</small></span><ChevronRight size={16}/></button>
     </div>}
   </header>
 }
@@ -141,6 +147,30 @@ export default function App() {
   const [notice, setNotice] = useState('')
   const [fingerprint, setFingerprint] = useState('')
   const [powerNotice, setPowerNotice] = useState(false)
+  const [toolsMenuOpen, setToolsMenuOpen] = useState(false)
+  const [toolsMenuClosing, setToolsMenuClosing] = useState(false)
+  const menuTimer = useRef(null)
+
+  const navigateTo = target => {
+    if (menuTimer.current) window.clearTimeout(menuTimer.current)
+    if (toolsMenuOpen) {
+      setToolsMenuClosing(true)
+      menuTimer.current = window.setTimeout(() => {
+        setToolsMenuOpen(false)
+        setToolsMenuClosing(false)
+        setActive(target)
+        menuTimer.current = null
+      }, 260)
+      return
+    }
+    setActive(target)
+  }
+
+  const toggleToolsMenu = () => {
+    if (menuTimer.current) window.clearTimeout(menuTimer.current)
+    setToolsMenuClosing(false)
+    setToolsMenuOpen(value => !value)
+  }
 
   const signOut = async () => {
     try { if (token) await apiRequest('/api/auth/logout', { token, method: 'POST' }) } catch {}
@@ -194,7 +224,7 @@ export default function App() {
     const data = await apiRequest('/api/servers', { token, method: 'POST', body: JSON.stringify(server) })
     setServers(list => [...list, data.server])
     setSelected(data.server.id)
-    setActive('overview')
+    navigateTo('overview')
     setNotice('Server berhasil disimpan. Jalankan tes koneksi untuk memverifikasi SSH.')
   }
 
@@ -243,7 +273,7 @@ export default function App() {
 
   return <div className="app-shell">
     <main className="main-area">
-      <PageHeader title={currentHeader.title} icon={Server} active={active} search={search} onSearchChange={setSearch}/>
+      <PageHeader title={currentHeader.title} icon={Server} active={active} search={search} onSearchChange={setSearch} toolsMenuOpen={toolsMenuOpen} toolsMenuClosing={toolsMenuClosing} onToggleTools={toggleToolsMenu} onNavigateTool={navigateTo}/>
       <div className="page-content page-transition" key={active}>
         {active === 'overview' && <>
           {current ? <>
@@ -257,7 +287,7 @@ export default function App() {
             <div className="stats-grid"><Stat icon={Cpu} label="CPU usage" value="—" sub="Menunggu sesi SSH" progress={0}/><Stat icon={Database} label="Memory" value="—" sub="Menunggu sesi SSH" progress={0}/><Stat icon={HardDrive} label="Storage" value="—" sub="Menunggu sesi SSH" progress={0}/><Stat icon={Wifi} label="Network" value="—" sub="Belum ada sesi aktif" progress={0}/></div>
             <section className="panel selected-detail">
               <div className="panel-heading"><div><h2>Server tools</h2><p>Kelola server yang sedang dipilih.</p></div></div>
-              <div className="detail-actions"><button className="btn primary" disabled={busy} onClick={testConnection}>{busy ? <LoaderCircle size={16} className="spin"/> : <Wifi size={16}/>} Tes koneksi SSH</button><button className="btn secondary" onClick={() => setActive('terminal')}><Terminal size={16}/> Terminal</button><button className="btn secondary" onClick={() => setActive('files')}><Folder size={16}/> File manager</button><button className="btn secondary" onClick={() => setActive('monitoring')}><Gauge size={16}/> Monitoring</button></div>
+              <div className="detail-actions"><button className="btn primary" disabled={busy} onClick={testConnection}>{busy ? <LoaderCircle size={16} className="spin"/> : <Wifi size={16}/>} Tes koneksi SSH</button></div>
               {notice && <p className="notice-line"><ShieldCheck size={16}/>{notice}</p>}
               {fingerprint && <div className="fingerprint-box"><span>SHA256 fingerprint</span><code>{fingerprint}</code><p>Pastikan nilai ini sama dengan fingerprint host dari penyedia VPS. Jangan setujui jika tidak cocok.</p><button className="btn secondary" disabled={busy} onClick={trustHost}><Check size={15}/> Saya sudah memverifikasi</button></div>}
               <p className="notice-line"><ShieldCheck size={16}/> Password SSH tersimpan terenkripsi di backend. Host key harus diverifikasi sebelum koneksi berikutnya.</p>
@@ -268,7 +298,7 @@ export default function App() {
         {active === 'servers' && <>
           <div className="server-list-layout"><aside className="server-list-sidebar"><div className="server-list-label">SERVER LIST</div>{filtered.map(server => <button key={server.id} className={selected === server.id ? 'server-list-item selected' : 'server-list-item'} onClick={() => {setSelected(server.id);setActive('overview')}}><span className="server-card-icon"><Server size={19}/></span><span className="server-list-copy"><strong>{server.name}</strong><small>{server.host}</small><small className="server-list-status">{server.status}</small></span><ChevronRight size={17}/></button>)}{!filtered.length && <div className="server-list-empty">{search ? 'Server tidak ditemukan.' : 'Belum ada server. Tekan + untuk menambahkan VPS.'}</div>}</aside><section className="server-list-placeholder"><Server size={27}/><strong>Pilih server VPS</strong><span>Pilih salah satu server di sebelah kiri untuk membuka Info VPS.</span></section></div>
         </>}
-        {active === 'terminal' && <><div className="page-heading"><div><span className="eyebrow">SERVER TOOLS</span><h1>Terminal</h1><p>{current?.name || 'No server selected'} · SSH workspace</p></div><button className="btn secondary" onClick={() => setActive('servers')}><Server size={16}/> Choose server</button></div><div className="terminal-window"><div className="terminal-title"><div className="traffic"><i/><i/><i/></div><span>{current?.name || 'No server selected'} · SSH terminal</span><span className="terminal-state">SESSION NOT OPEN</span></div><div className="terminal-body"><div className="terminal-welcome">VPS Placer Terminal <span>v0.2.0</span></div><p>Terminal interaktif akan diaktifkan setelah transport SSH persistent tersedia.</p><div className="terminal-prompt"><span>vps-placer</span><b>~</b><i>$</i><span className="cursor"/></div></div></div></>}
+        {active === 'terminal' && <><div className="page-heading"><div><span className="eyebrow">SERVER TOOLS</span><h1>Terminal</h1><p>{current?.name || 'No server selected'} · SSH workspace</p></div><button className="btn secondary" onClick={() => navigateTo('servers')}><Server size={16}/> Choose server</button></div><div className="terminal-window"><div className="terminal-title"><div className="traffic"><i/><i/><i/></div><span>{current?.name || 'No server selected'} · SSH terminal</span><span className="terminal-state">SESSION NOT OPEN</span></div><div className="terminal-body"><div className="terminal-welcome">VPS Placer Terminal <span>v0.2.0</span></div><p>Terminal interaktif akan diaktifkan setelah transport SSH persistent tersedia.</p><div className="terminal-prompt"><span>vps-placer</span><b>~</b><i>$</i><span className="cursor"/></div></div></div></>}
         {active === 'files' && <ToolPlaceholder icon={Folder} title="File manager" text="Browse, upload, download, and organize files on your VPS." detail="Remote file access belum tersedia karena sesi SSH interaktif belum dibuat."/>}
         {active === 'monitoring' && <ToolPlaceholder icon={Activity} title="Monitoring" text="Keep an eye on CPU, memory, disk, and network activity." detail="Live metrics akan tersedia setelah sesi SSH persistent aktif."/>}
         {active === 'notifications' && <ToolPlaceholder icon={Bell} title="Notifications" text="Important server events, connection changes, and alerts." detail="You are all caught up. No notifications yet."/>}
@@ -277,9 +307,9 @@ export default function App() {
       </div>
     </main>
     <nav className="bottom-bubble-nav" aria-label="Navigasi utama">
-      <button aria-label="VPS" title="VPS" className={active === 'servers' ? 'bubble-nav-item active' : 'bubble-nav-item'} onClick={() => setActive('servers')}><Server size={21} strokeWidth={2.1}/></button>
-      <button aria-label="Tambah server" title="Tambah server" className={active === 'add' ? 'bubble-nav-item bubble-add-item active' : 'bubble-nav-item bubble-add-item'} onClick={() => setActive('add')}><Plus size={23} strokeWidth={2.1}/></button>
-      <button aria-label="Info VPS" title="Info VPS" className={active === 'overview' ? 'bubble-nav-item active' : 'bubble-nav-item'} onClick={() => setActive('overview')}><Activity size={21} strokeWidth={2.1}/></button>
+      <button aria-label="VPS" title="VPS" className={active === 'servers' ? 'bubble-nav-item active' : 'bubble-nav-item'} onClick={() => navigateTo('servers')}><Server size={21} strokeWidth={2.1}/></button>
+      <button aria-label="Tambah server" title="Tambah server" className={active === 'add' ? 'bubble-nav-item bubble-add-item active' : 'bubble-nav-item bubble-add-item'} onClick={() => navigateTo('add')}><Plus size={23} strokeWidth={2.1}/></button>
+      <button aria-label="Info VPS" title="Info VPS" className={active === 'overview' ? 'bubble-nav-item active' : 'bubble-nav-item'} onClick={() => navigateTo('overview')}><Activity size={21} strokeWidth={2.1}/></button>
     </nav>
   </div>
 }
