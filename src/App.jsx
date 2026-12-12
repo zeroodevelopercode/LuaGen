@@ -47,28 +47,27 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [powerNotice, setPowerNotice] = useState(false)
   const [slideDirection, setSlideDirection] = useState('right')
-  const [touchStart, setTouchStart] = useState(null)
+  const [navTouchStart, setNavTouchStart] = useState(null)
   const current = servers.find(s => s.id === selected) || servers[0]
   const filtered = useMemo(() => servers.filter(s => s.name.toLowerCase().includes(search.toLowerCase()) || s.host.toLowerCase().includes(search.toLowerCase())), [servers, search])
   const addServer = server => { setServers(list => [...list, server]); setSelected(server.id); setShowAdd(false); setActive('servers') }
   const pageTitle = nav.find(n => n.id === active)?.label || 'Overview'
   const changeMainPage = (next, direction) => { setSlideDirection(direction); setActive(next) }
-  const handleTouchStart = e => setTouchStart({ x: e.touches[0].clientX, y: e.touches[0].clientY })
-  const handleTouchEnd = e => {
-    if (!touchStart) return
-    const dx = e.changedTouches[0].clientX - touchStart.x
-    const dy = e.changedTouches[0].clientY - touchStart.y
-    if (Math.abs(dx) > 58 && Math.abs(dx) > Math.abs(dy) * 1.25) {
-      const pages = ['servers', 'overview']
-      const index = pages.indexOf(active)
-      if (index !== -1) changeMainPage(pages[dx < 0 ? 1 : 0], dx < 0 ? 'left' : 'right')
+  const handleNavTouchStart = e => { e.stopPropagation(); setNavTouchStart(e.touches[0].clientX) }
+  const handleNavTouchEnd = e => {
+    e.stopPropagation()
+    if (navTouchStart == null) return
+    const dx = e.changedTouches[0].clientX - navTouchStart
+    if (Math.abs(dx) > 24 && ['servers', 'overview'].includes(active)) {
+      const next = dx < 0 ? 'overview' : 'servers'
+      changeMainPage(next, dx < 0 ? 'left' : 'right')
     }
-    setTouchStart(null)
+    setNavTouchStart(null)
   }
   const isEmpty = servers.length === 0
 
   return <div className="app-shell">
-    <main className="main-area" onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd}>
+    <main className="main-area">
       <div className={`page-content page-enter-${slideDirection}`}>
         {active === 'overview' && <>
           <div className="page-heading"><div><span className="eyebrow">YOUR INFRASTRUCTURE</span><h1>Overview</h1><p>Everything you need to keep your servers in check.</p></div><button className="btn primary" onClick={() => setShowAdd(true)}><Plus size={17}/> Add server</button></div>
@@ -86,9 +85,10 @@ export default function App() {
         {active === 'help' && <ToolPlaceholder icon={CircleHelp} title="Quick start" text="Your VPS management workspace." detail="Add a server profile first. Secure SSH verification, terminal, file operations, and monitoring will follow."/>}
       </div>
     </main>
-    <nav className="bottom-bubble-nav" aria-label="Navigasi utama">
+    <nav className="bottom-bubble-nav" aria-label="Navigasi utama" style={{ '--active-index': active === 'servers' ? 0 : 2 }} onTouchStart={handleNavTouchStart} onTouchEnd={handleNavTouchEnd}>
+      <span className="nav-active-indicator" aria-hidden="true"/>
       <button aria-label="VPS" title="VPS" className={active === "servers" ? "bubble-nav-item active" : "bubble-nav-item"} onClick={() => changeMainPage("servers", "right")}><Server size={21} strokeWidth={2.1}/></button>
-      <button aria-label="Tambah server" title="Tambah server" className="bubble-nav-item bubble-add-item" onClick={() => setShowAdd(true)}><Plus size={23} strokeWidth={2.2}/></button>
+      <button aria-label="Tambah server" title="Tambah server" className="bubble-nav-item bubble-add-item" onClick={() => setShowAdd(true)}><Plus size={23} strokeWidth={2.1}/></button>
       <button aria-label="Info VPS" title="Info VPS" className={active === "overview" ? "bubble-nav-item active" : "bubble-nav-item"} onClick={() => changeMainPage("overview", "left")}><Activity size={21} strokeWidth={2.1}/></button>
     </nav>
     {powerNotice && <div className="modal-backdrop" onMouseDown={e => e.target === e.currentTarget && setPowerNotice(false)}><div className="power-notice-modal"><span className="power-notice-icon"><Power size={22}/></span><h2>Power control belum tersedia</h2><p>Tombol ini sudah disiapkan, tetapi backend SSH/API aman belum tersedia untuk menjalankan shutdown. VPS tidak dimatikan dari preview ini.</p><button className="btn primary" onClick={() => setPowerNotice(false)}>Mengerti</button></div></div>}
