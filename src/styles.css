@@ -198,3 +198,33 @@ button:focus:not(:focus-visible){outline:none}
 @media(prefers-reduced-motion:reduce){
  .server-header-default,.server-header-search,.header-search-trigger{transition:none;animation:none}
 }
+
+
+/* Workspace authentication and backend connection states */
+.auth-screen{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 50% 0%,#283142 0%,#111318 55%)}
+.auth-panel{width:min(420px,100%);display:flex;flex-direction:column;gap:15px;padding:28px;background:rgba(25,27,32,.96);border:1px solid #343b47;border-radius:18px;box-shadow:0 22px 70px #0007}
+.auth-mark{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;background:#303a4a;color:#dce6f7;margin-bottom:4px}
+.auth-eyebrow{font-size:9px;letter-spacing:1.5px;font-weight:700;color:#9cabc4}
+.auth-panel h1{font:700 23px Manrope,sans-serif;letter-spacing:-.7px;margin:0;color:#f0f1f4}
+.auth-panel>p{font-size:11px;line-height:1.6;color:#9da5b4;margin:-7px 0 4px}
+.auth-panel>label{display:grid;gap:7px;font-size:11px;color:#cbd1dc}
+.auth-panel input{width:100%;height:45px;min-width:0;padding:0 13px;border-radius:9px;background:#191c22;border:1px solid #383e49;color:#e8eaf0;font-size:12px}
+.auth-password{position:relative}
+.auth-password input{padding-right:48px}
+.auth-password button{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:36px;height:36px;display:grid;place-items:center;border:0;border-radius:7px;background:transparent;color:#9da9bc}
+.auth-submit{width:100%;min-height:46px;margin-top:3px}
+.auth-submit:disabled,.add-server-actions .btn:disabled{opacity:.65;cursor:wait}
+.auth-switch{border:0;background:none;color:#b8c7e5;font-size:11px;padding:8px}
+.auth-security{display:flex;align-items:flex-start;gap:8px;border-top:1px solid #30343d;padding-top:14px;color:#929baa;font-size:10px;line-height:1.55}
+.auth-security svg{flex:none;color:#a9bad8}
+.auth-error{display:flex;align-items:flex-start;gap:8px;padding:10px 12px;border:1px solid #71474b;background:#382629;border-radius:8px;color:#f0b8bb;font-size:11px;line-height:1.5}
+.auth-error svg{flex:none}
+.auth-loading{min-height:100vh;display:flex;align-items:center;justify-content:center;gap:12px;background:#111318;color:#cbd1dc;font-size:12px}
+.spin{animation:vpsSpin 1s linear infinite}
+@keyframes vpsSpin{to{transform:rotate(360deg)}}
+.fingerprint-box{display:grid;gap:9px;padding:13px;border:1px solid #59647a;background:#222936;border-radius:9px;margin-top:12px}
+.fingerprint-box>span{font-size:10px;color:#aab9d2}
+.fingerprint-box code{font-size:10px;line-height:1.6;overflow-wrap:anywhere;color:#e6ebf5}
+.fingerprint-box p{font-size:10px;line-height:1.6;color:#aab1bf;margin:0}
+.fingerprint-box .btn{justify-self:start}
+@media(max-width:620px){.auth-screen{padding:18px}.auth-panel{padding:23px 20px;border-radius:15px}.auth-panel h1{font-size:21px}}
