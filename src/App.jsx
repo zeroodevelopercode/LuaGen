@@ -1,33 +1,96 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
-  Activity, Bell, ChevronDown, ChevronRight, CircleHelp, Command, Cpu,
-  Database, FileText, Folder, HardDrive, LayoutDashboard, Menu, Plus,
-  Power, Search, Server, Settings, ShieldCheck, Terminal, Wifi, X,
-  ArrowUpRight, MoreHorizontal, RefreshCw, Gauge, Cloud, Check, LockKeyhole, Eye, EyeOff
+  Activity, Bell, ChevronRight, CircleHelp, Cpu, Database, Folder, HardDrive,
+  Plus, Power, Search, Server, Settings, ShieldCheck, Terminal, Wifi, X,
+  MoreHorizontal, Gauge, Cloud, LockKeyhole, Eye, EyeOff, LogOut, LoaderCircle,
+  Check, AlertCircle, Mail
 } from 'lucide-react'
 
-const initialServers = []
+const API_URL = 'https://vps-placer-api-production.up.railway.app'
 const nav = [
   { id: 'servers', label: 'VPS', icon: Server },
   { id: 'overview', label: 'Info VPS', icon: Activity }
 ]
 
+async function apiRequest(path, { token, ...options } = {}) {
+  const response = await fetch(API_URL + path, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: 'Bearer ' + token } : {}),
+      ...(options.headers || {})
+    }
+  })
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(data.error || 'Permintaan gagal. Periksa koneksi lalu coba lagi.')
+  return data
+}
+
+function AuthScreen({ onAuthenticated }) {
+  const [mode, setMode] = useState('login')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const submit = async event => {
+    event.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      const data = await apiRequest('/api/auth/' + (mode === 'register' ? 'register' : 'login'), {
+        method: 'POST', body: JSON.stringify({ email, password })
+      })
+      onAuthenticated(data)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <main className="auth-screen">
+    <form className="auth-panel" onSubmit={submit}>
+      <div className="auth-mark"><Server size={25}/></div>
+      <span className="auth-eyebrow">VPS PLACER WORKSPACE</span>
+      <h1>{mode === 'login' ? 'Selamat datang kembali' : 'Buat workspace'}</h1>
+      <p>{mode === 'login' ? 'Masuk untuk mengakses daftar VPS milikmu.' : 'Buat akun untuk menyimpan dan mengelola server secara pribadi.'}</p>
+      <label>Email<input type="email" autoComplete="email" required placeholder="nama@email.com" value={email} onChange={e => setEmail(e.target.value)}/></label>
+      <label>Password akun<div className="auth-password"><input type={showPassword ? 'text' : 'password'} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={10} required placeholder="Minimal 10 karakter" value={password} onChange={e => setPassword(e.target.value)}/><button type="button" onClick={() => setShowPassword(v => !v)} aria-label="Tampilkan atau sembunyikan password">{showPassword ? <EyeOff size={17}/> : <Eye size={17}/>}</button></div></label>
+      {error && <div className="auth-error"><AlertCircle size={16}/>{error}</div>}
+      <button className="btn primary auth-submit" disabled={busy}>{busy ? <LoaderCircle size={17} className="spin"/> : <LockKeyhole size={16}/>} {busy ? 'Memproses...' : mode === 'login' ? 'Masuk' : 'Buat akun'}</button>
+      <button className="auth-switch" type="button" onClick={() => {setMode(v => v === 'login' ? 'register' : 'login');setError('')}}>{mode === 'login' ? 'Belum punya akun? Buat workspace' : 'Sudah punya akun? Masuk'}</button>
+      <div className="auth-security"><ShieldCheck size={15}/> Password akun di-hash di backend. Password SSH dienkripsi dan tidak pernah ditampilkan kembali.</div>
+    </form>
+  </main>
+}
+
 function AddServer({ onAdd }) {
   const [form, setForm] = useState({ name: '', host: '', port: '22', username: 'root', secret: '' })
   const [showSecret, setShowSecret] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
   const update = (key, value) => setForm(current => ({ ...current, [key]: value }))
-  const submit = e => {
-    e.preventDefault()
-    onAdd({ name: form.name, host: form.host, port: form.port, username: form.username, id: Date.now(), status: 'Not connected', cpu: 0, ram: '—', disk: '—', region: 'Custom server', os: 'Unknown OS' })
+  const submit = async event => {
+    event.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      await onAdd({ name: form.name, host: form.host, port: Number(form.port), username: form.username, password: form.secret })
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
   }
   return <section className="add-server-page">
     <form className="add-server-form" onSubmit={submit}>
-      <label>Nama server<input required placeholder="Contoh: VPS Production" value={form.name} onChange={e => update('name', e.target.value)}/></label>
-      <div className="field-row"><label>IP address<input required inputMode="url" placeholder="192.0.2.10" value={form.host} onChange={e => update('host', e.target.value)}/></label><label className="port-field">Port<input required type="number" min="1" max="65535" value={form.port} onChange={e => update('port', e.target.value)}/></label></div>
+      <label>Nama server<input required maxLength={80} placeholder="Contoh: VPS Production" value={form.name} onChange={e => update('name', e.target.value)}/></label>
+      <div className="field-row"><label>IP address / Host<input required inputMode="url" placeholder="203.0.113.10" value={form.host} onChange={e => update('host', e.target.value)}/></label><label className="port-field">Port<input required type="number" min="1" max="65535" value={form.port} onChange={e => update('port', e.target.value)}/></label></div>
       <label>SSH username<input required autoCapitalize="none" autoComplete="username" placeholder="root" value={form.username} onChange={e => update('username', e.target.value)}/></label>
       <label>SSH password<div className="password-input-wrap"><input required type={showSecret ? 'text' : 'password'} autoComplete="new-password" placeholder="Masukkan SSH password" value={form.secret} onChange={e => update('secret', e.target.value)}/><button type="button" className="password-toggle" aria-label={showSecret ? 'Sembunyikan password' : 'Tampilkan password'} onClick={() => setShowSecret(value => !value)}>{showSecret ? <EyeOff size={17}/> : <Eye size={17}/>}</button></div></label>
-      <div className="security-note"><LockKeyhole size={16}/><span>Form koneksi belum terhubung ke backend SSH. Password tidak disimpan atau dikirim. Jangan masukkan password VPS asli sampai backend aman aktif.</span></div>
-      <div className="add-server-actions"><button className="btn primary" type="submit">Simpan server <ChevronRight size={16}/></button></div>
+      {error && <div className="auth-error"><AlertCircle size={16}/>{error}</div>}
+      <div className="security-note"><LockKeyhole size={16}/><span>Password dikirim melalui HTTPS dan dienkripsi di backend. Password tidak disimpan di perangkat ini.</span></div>
+      <div className="add-server-actions"><button className="btn primary" type="submit" disabled={busy}>{busy ? <LoaderCircle size={16} className="spin"/> : <Check size={16}/>} {busy ? 'Menyimpan...' : 'Simpan server'} <ChevronRight size={16}/></button></div>
     </form>
   </section>
 }
@@ -67,58 +130,159 @@ function Stat({ icon: Icon, label, value, sub, progress }) {
 }
 
 export default function App() {
+  const [token, setToken] = useState(() => localStorage.getItem('vps_placer_session') || '')
+  const [user, setUser] = useState(null)
+  const [authChecked, setAuthChecked] = useState(false)
+  const [servers, setServers] = useState([])
   const [active, setActive] = useState('servers')
-  const [servers, setServers] = useState(initialServers)
-  const [selected, setSelected] = useState(1)
+  const [selected, setSelected] = useState('')
   const [search, setSearch] = useState('')
-  const [menuOpen, setMenuOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState('')
+  const [fingerprint, setFingerprint] = useState('')
   const [powerNotice, setPowerNotice] = useState(false)
-  const current = servers.find(s => s.id === selected) || servers[0]
-  const filtered = useMemo(() => servers.filter(s => s.name.toLowerCase().includes(search.toLowerCase()) || s.host.toLowerCase().includes(search.toLowerCase())), [servers, search])
-  const addServer = server => { setServers(list => [...list, server]); setSelected(server.id); setActive('overview') }
+
+  const signOut = async () => {
+    try { if (token) await apiRequest('/api/auth/logout', { token, method: 'POST' }) } catch {}
+    localStorage.removeItem('vps_placer_session')
+    setToken('')
+    setUser(null)
+    setServers([])
+    setSelected('')
+    setActive('servers')
+  }
+
+  const loadWorkspace = async sessionToken => {
+    const [me, list] = await Promise.all([
+      apiRequest('/api/auth/me', { token: sessionToken }),
+      apiRequest('/api/servers', { token: sessionToken })
+    ])
+    setUser(me.user)
+    setServers(list.servers || [])
+    setSelected(current => list.servers.some(server => server.id === current) ? current : (list.servers[0]?.id || ''))
+  }
+
+  useEffect(() => {
+    let live = true
+    if (!token) { setAuthChecked(true); return }
+    Promise.all([
+      apiRequest('/api/auth/me', { token }),
+      apiRequest('/api/servers', { token })
+    ]).then(([me, list]) => {
+      if (!live) return
+      setUser(me.user)
+      setServers(list.servers || [])
+      setSelected(list.servers?.[0]?.id || '')
+    }).catch(() => {
+      localStorage.removeItem('vps_placer_session')
+      if (live) { setToken(''); setUser(null) }
+    }).finally(() => { if (live) setAuthChecked(true) })
+    return () => { live = false }
+  }, [])
+
+  const onAuthenticated = async data => {
+    localStorage.setItem('vps_placer_session', data.token)
+    setToken(data.token)
+    setUser(data.user)
+    const list = await apiRequest('/api/servers', { token: data.token })
+    setServers(list.servers || [])
+    setSelected(list.servers?.[0]?.id || '')
+    setAuthChecked(true)
+  }
+
+  const addServer = async server => {
+    const data = await apiRequest('/api/servers', { token, method: 'POST', body: JSON.stringify(server) })
+    setServers(list => [...list, data.server])
+    setSelected(data.server.id)
+    setActive('overview')
+    setNotice('Server berhasil disimpan. Jalankan tes koneksi untuk memverifikasi SSH.')
+  }
+
+  const testConnection = async () => {
+    if (!current) return
+    setBusy(true)
+    setNotice('')
+    setFingerprint('')
+    try {
+      const result = await apiRequest('/api/servers/' + current.id + '/test', { token, method: 'POST', body: '{}' })
+      if (result.trusted) {
+        setServers(list => list.map(item => item.id === current.id ? result.server : item))
+        setNotice('Koneksi SSH berhasil dan host key sudah terverifikasi.')
+      } else {
+        setFingerprint(result.fingerprint)
+        setNotice('Server merespons. Cocokkan fingerprint dengan penyedia VPS sebelum menyetujuinya.')
+      }
+    } catch (error) {
+      setNotice(error.message)
+      setServers(list => list.map(item => item.id === current.id ? { ...item, status: 'Connection failed' } : item))
+    } finally { setBusy(false) }
+  }
+
+  const trustHost = async () => {
+    if (!current || !fingerprint) return
+    setBusy(true)
+    try {
+      await apiRequest('/api/servers/' + current.id + '/trust', { token, method: 'POST', body: JSON.stringify({ fingerprint }) })
+      setFingerprint('')
+      setNotice('Fingerprint disimpan. Jalankan tes koneksi sekali lagi untuk membuka sesi SSH.')
+      setServers(list => list.map(item => item.id === current.id ? { ...item, hostKeyTrusted: true, hostKeyPending: false, status: 'Host verified' } : item))
+    } catch (error) { setNotice(error.message) } finally { setBusy(false) }
+  }
+
+  const current = servers.find(server => server.id === selected) || servers[0]
+  const filtered = useMemo(() => servers.filter(server => server.name.toLowerCase().includes(search.toLowerCase()) || server.host.toLowerCase().includes(search.toLowerCase())), [servers, search])
   const headerMeta = {
-    servers: { title: 'Server' },
-    add: { title: 'Add VPS' },
-    overview: { title: 'Info VPS' },
-    terminal: { title: 'Terminal' },
-    files: { title: 'File Manager' },
-    monitoring: { title: 'Monitoring' },
-    notifications: { title: 'Notifications' },
-    settings: { title: 'Settings' },
-    help: { title: 'Quick Start' }
+    servers: { title: 'Server' }, add: { title: 'Add VPS' }, overview: { title: 'Info VPS' },
+    terminal: { title: 'Terminal' }, files: { title: 'File Manager' }, monitoring: { title: 'Monitoring' },
+    notifications: { title: 'Notifications' }, settings: { title: 'Settings' }, help: { title: 'Quick Start' }
   }
   const currentHeader = headerMeta[active] || headerMeta.servers
-  const changeMainPage = next => setActive(next)
-  const isEmpty = servers.length === 0
+
+  if (!authChecked) return <div className="auth-loading"><LoaderCircle className="spin" size={25}/> Menghubungkan workspace...</div>
+  if (!token || !user) return <AuthScreen onAuthenticated={onAuthenticated}/>
 
   return <div className="app-shell">
     <main className="main-area">
       <PageHeader title={currentHeader.title} icon={Server} active={active} search={search} onSearchChange={setSearch}/>
       <div className="page-content page-transition" key={active}>
         {active === 'overview' && <>
-{current ? <><div className="server-info-summary"><div><span>Status koneksi</span><strong className="status-pill neutral"><i/>{current.status}</strong></div><div><span>SSH username</span><strong>{current.username || 'root'}</strong></div><div><span>Alamat server</span><strong>{current.host}:{current.port || '22'}</strong></div><div><span>Sistem operasi</span><strong>{current.os || 'Belum terdeteksi'}</strong></div></div>
-          <div className="section-head"><div><h2>Resource server</h2><p>Data live muncul setelah koneksi SSH tersedia.</p></div></div>
-          <div className="stats-grid"><Stat icon={Cpu} label="CPU usage" value="—" sub="Menunggu koneksi" progress={0}/><Stat icon={Database} label="Memory" value="—" sub="Menunggu koneksi" progress={0}/><Stat icon={HardDrive} label="Storage" value="—" sub="Menunggu koneksi" progress={0}/><Stat icon={Wifi} label="Network" value="—" sub="Belum ada sesi aktif" progress={0}/></div>
-          <section className="panel selected-detail"><div className="panel-heading"><div><h2>Server tools</h2><p>Kelola server yang sedang dipilih.</p></div></div><div className="detail-actions"><button className="btn secondary" onClick={() => setActive('terminal')}><Terminal size={16}/> Terminal</button><button className="btn secondary" onClick={() => setActive('files')}><Folder size={16}/> File manager</button><button className="btn secondary" onClick={() => setActive('monitoring')}><Gauge size={16}/> Monitoring</button></div><p className="notice-line"><ShieldCheck size={16}/> Backend SSH belum terhubung. Informasi server masih berupa profil lokal.</p></section></> : <Empty onAdd={() => setActive('add')}/>}
-        </>}        {active === 'add' && <AddServer onAdd={addServer}/>}
+          {current ? <>
+            <div className="server-info-summary">
+              <div><span>Status koneksi</span><strong className="status-pill neutral"><i/>{current.status}</strong></div>
+              <div><span>SSH username</span><strong>{current.username || 'root'}</strong></div>
+              <div><span>Alamat server</span><strong>{current.host}:{current.port || '22'}</strong></div>
+              <div><span>Host key</span><strong>{current.hostKeyTrusted ? 'Terverifikasi' : current.hostKeyPending ? 'Menunggu persetujuan' : 'Belum diverifikasi'}</strong></div>
+            </div>
+            <div className="section-head"><div><h2>Resource server</h2><p>Data live akan tersedia setelah sesi SSH aktif.</p></div></div>
+            <div className="stats-grid"><Stat icon={Cpu} label="CPU usage" value="—" sub="Menunggu sesi SSH" progress={0}/><Stat icon={Database} label="Memory" value="—" sub="Menunggu sesi SSH" progress={0}/><Stat icon={HardDrive} label="Storage" value="—" sub="Menunggu sesi SSH" progress={0}/><Stat icon={Wifi} label="Network" value="—" sub="Belum ada sesi aktif" progress={0}/></div>
+            <section className="panel selected-detail">
+              <div className="panel-heading"><div><h2>Server tools</h2><p>Kelola server yang sedang dipilih.</p></div></div>
+              <div className="detail-actions"><button className="btn primary" disabled={busy} onClick={testConnection}>{busy ? <LoaderCircle size={16} className="spin"/> : <Wifi size={16}/>} Tes koneksi SSH</button><button className="btn secondary" onClick={() => setActive('terminal')}><Terminal size={16}/> Terminal</button><button className="btn secondary" onClick={() => setActive('files')}><Folder size={16}/> File manager</button><button className="btn secondary" onClick={() => setActive('monitoring')}><Gauge size={16}/> Monitoring</button></div>
+              {notice && <p className="notice-line"><ShieldCheck size={16}/>{notice}</p>}
+              {fingerprint && <div className="fingerprint-box"><span>SHA256 fingerprint</span><code>{fingerprint}</code><p>Pastikan nilai ini sama dengan fingerprint host dari penyedia VPS. Jangan setujui jika tidak cocok.</p><button className="btn secondary" disabled={busy} onClick={trustHost}><Check size={15}/> Saya sudah memverifikasi</button></div>}
+              <p className="notice-line"><ShieldCheck size={16}/> Password SSH tersimpan terenkripsi di backend. Host key harus diverifikasi sebelum koneksi berikutnya.</p>
+            </section>
+          </> : <Empty onAdd={() => setActive('add')}/>}
+        </>}
+        {active === 'add' && <AddServer onAdd={addServer}/>}
         {active === 'servers' && <>
-          <div className="server-list-layout"><aside className="server-list-sidebar"><div className="server-list-label">SERVER LIST</div>{filtered.map(s => <button key={s.id} className={selected === s.id ? 'server-list-item selected' : 'server-list-item'} onClick={() => {setSelected(s.id);setActive('overview')}}><span className="server-card-icon"><Server size={19}/></span><span className="server-list-copy"><strong>{s.name}</strong><small>{s.host}</small><small className="server-list-status">{s.status}</small></span><ChevronRight size={17}/></button>)}{!filtered.length && <div className="server-list-empty">Belum ada server.</div>}</aside><section className="server-list-placeholder"><Server size={27}/><strong>Pilih server VPS</strong><span>Pilih salah satu server di sebelah kiri untuk membuka Info VPS.</span></section></div>
-        </>}        {active === 'terminal' && <><div className="page-heading"><div><span className="eyebrow">SERVER TOOLS</span><h1>Terminal</h1><p>A clean SSH terminal workspace.</p></div><button className="btn secondary" onClick={() => setActive('servers')}><Server size={16}/> Choose server</button></div><div className="terminal-window"><div className="terminal-title"><div className="traffic"><i/><i/><i/></div><span>{current?.name || 'No server selected'} · SSH terminal</span><span className="terminal-state">NOT CONNECTED</span></div><div className="terminal-body"><div className="terminal-welcome">VPS Placer Terminal <span>v0.1.0</span></div><p>Secure session will appear here after SSH backend connection is configured.</p><div className="terminal-prompt"><span>vps-placer</span><b>~</b><i>$</i><span className="cursor"/></div></div></div></>}
-        {active === 'files' && <ToolPlaceholder icon={Folder} title="File manager" text="Browse, upload, download, and organize files on your VPS." detail="Remote file access will be available after the secure SSH service is implemented."/>}
-        {active === 'monitoring' && <ToolPlaceholder icon={Activity} title="Monitoring" text="Keep an eye on CPU, memory, disk, and network activity." detail="Live metrics are waiting for an authenticated server connection."/>}
+          <div className="server-list-layout"><aside className="server-list-sidebar"><div className="server-list-label">SERVER LIST</div>{filtered.map(server => <button key={server.id} className={selected === server.id ? 'server-list-item selected' : 'server-list-item'} onClick={() => {setSelected(server.id);setActive('overview')}}><span className="server-card-icon"><Server size={19}/></span><span className="server-list-copy"><strong>{server.name}</strong><small>{server.host}</small><small className="server-list-status">{server.status}</small></span><ChevronRight size={17}/></button>)}{!filtered.length && <div className="server-list-empty">{search ? 'Server tidak ditemukan.' : 'Belum ada server. Tekan + untuk menambahkan VPS.'}</div>}</aside><section className="server-list-placeholder"><Server size={27}/><strong>Pilih server VPS</strong><span>Pilih salah satu server di sebelah kiri untuk membuka Info VPS.</span></section></div>
+        </>}
+        {active === 'terminal' && <><div className="page-heading"><div><span className="eyebrow">SERVER TOOLS</span><h1>Terminal</h1><p>{current?.name || 'No server selected'} · SSH workspace</p></div><button className="btn secondary" onClick={() => setActive('servers')}><Server size={16}/> Choose server</button></div><div className="terminal-window"><div className="terminal-title"><div className="traffic"><i/><i/><i/></div><span>{current?.name || 'No server selected'} · SSH terminal</span><span className="terminal-state">SESSION NOT OPEN</span></div><div className="terminal-body"><div className="terminal-welcome">VPS Placer Terminal <span>v0.2.0</span></div><p>Terminal interaktif akan diaktifkan setelah transport SSH persistent tersedia.</p><div className="terminal-prompt"><span>vps-placer</span><b>~</b><i>$</i><span className="cursor"/></div></div></div></>}
+        {active === 'files' && <ToolPlaceholder icon={Folder} title="File manager" text="Browse, upload, download, and organize files on your VPS." detail="Remote file access belum tersedia karena sesi SSH interaktif belum dibuat."/>}
+        {active === 'monitoring' && <ToolPlaceholder icon={Activity} title="Monitoring" text="Keep an eye on CPU, memory, disk, and network activity." detail="Live metrics akan tersedia setelah sesi SSH persistent aktif."/>}
         {active === 'notifications' && <ToolPlaceholder icon={Bell} title="Notifications" text="Important server events, connection changes, and alerts." detail="You are all caught up. No notifications yet."/>}
-        {active === 'settings' && <ToolPlaceholder icon={Settings} title="Settings" text="Manage your workspace and application preferences." detail="Workspace settings will be added in the next iteration."/>}
-        {active === 'help' && <ToolPlaceholder icon={CircleHelp} title="Quick start" text="Your VPS management workspace." detail="Add a server profile first. Secure SSH verification, terminal, file operations, and monitoring will follow."/>}
+        {active === 'settings' && <div className="tool-placeholder"><div className="tool-icon"><Settings size={25}/></div><p>{user.email}</p><button className="btn secondary" onClick={signOut}><LogOut size={16}/> Keluar dari workspace</button></div>}
+        {active === 'help' && <ToolPlaceholder icon={CircleHelp} title="Quick start" text="Your VPS management workspace." detail="Tambahkan VPS melalui tombol +. Verifikasi fingerprint host sebelum memakai koneksi SSH."/>}
       </div>
     </main>
     <nav className="bottom-bubble-nav" aria-label="Navigasi utama">
-      <button aria-label="VPS" title="VPS" className={active === "servers" ? "bubble-nav-item active" : "bubble-nav-item"} onClick={() => changeMainPage("servers")}><Server size={21} strokeWidth={2.1}/></button>
-      <button aria-label="Tambah server" title="Tambah server" className={active === "add" ? "bubble-nav-item bubble-add-item active" : "bubble-nav-item bubble-add-item"} onClick={() => setActive("add")}><Plus size={23} strokeWidth={2.1}/></button>
-      <button aria-label="Info VPS" title="Info VPS" className={active === "overview" ? "bubble-nav-item active" : "bubble-nav-item"} onClick={() => changeMainPage("overview")}><Activity size={21} strokeWidth={2.1}/></button>
+      <button aria-label="VPS" title="VPS" className={active === 'servers' ? 'bubble-nav-item active' : 'bubble-nav-item'} onClick={() => setActive('servers')}><Server size={21} strokeWidth={2.1}/></button>
+      <button aria-label="Tambah server" title="Tambah server" className={active === 'add' ? 'bubble-nav-item bubble-add-item active' : 'bubble-nav-item bubble-add-item'} onClick={() => setActive('add')}><Plus size={23} strokeWidth={2.1}/></button>
+      <button aria-label="Info VPS" title="Info VPS" className={active === 'overview' ? 'bubble-nav-item active' : 'bubble-nav-item'} onClick={() => setActive('overview')}><Activity size={21} strokeWidth={2.1}/></button>
     </nav>
-    {powerNotice && <div className="modal-backdrop" onMouseDown={e => e.target === e.currentTarget && setPowerNotice(false)}><div className="power-notice-modal"><span className="power-notice-icon"><Power size={22}/></span><h2>Power control belum tersedia</h2><p>Tombol ini sudah disiapkan, tetapi backend SSH/API aman belum tersedia untuk menjalankan shutdown. VPS tidak dimatikan dari preview ini.</p><button className="btn primary" onClick={() => setPowerNotice(false)}>Mengerti</button></div></div>}
   </div>
 }
 
-function Empty({ onAdd }) { return <div className="empty-state"><div className="empty-icon"><Cloud size={22}/></div><strong>No server profiles</strong><span>Add your first VPS to get started.</span><button className="btn secondary" onClick={onAdd}><Plus size={15}/> Add server</button></div> }
+function Empty({ onAdd }) { return <div className="empty-state"><div className="empty-icon"><Cloud size={22}/></div><strong>Belum ada VPS</strong><span>Gunakan tombol + di navigasi bawah untuk menambahkan server.</span></div> }
 function ToolPlaceholder({ icon: Icon, title, text, detail }) { return <div className="tool-placeholder"><div className="tool-icon"><Icon size={25}/></div><p>{text}</p><div className="placeholder-note"><ShieldCheck size={18}/><span>{detail}</span></div></div> }
