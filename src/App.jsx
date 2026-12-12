@@ -137,8 +137,22 @@ function PageHeader({ title, icon: Icon, active, search, onSearchChange, toolsMe
   </header>
 }
 
-function Stat({ icon: Icon, label, value, sub, progress }) {
-  return <div className="stat-card"><div className="stat-top"><span className="stat-icon"><Icon size={18}/></span><span className="stat-label">{label}</span><MoreHorizontal size={17} className="muted"/></div><div className="stat-value">{value}</div><div className="stat-sub">{sub}</div><div className="progress"><span style={{ width: progress + '%' }}/></div></div>
+function MetricCard({ icon: Icon, label, value, unit = '', sub, points = [] }) {
+  const samples = points.length ? points : [0, 0]
+  const min = Math.min(...samples, 0)
+  const max = Math.max(...samples, 1)
+  const range = Math.max(1, max - min)
+  const path = samples.map((sample, index) => {
+    const x = samples.length < 2 ? 0 : index / (samples.length - 1) * 300
+    const y = 66 - ((sample - min) / range) * 54
+    return (index ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1)
+  }).join(' ')
+  return <div className="metric-card">
+    <div className="metric-card-top"><span className="metric-icon"><Icon size={17}/></span><span>{label}</span><i/></div>
+    <div className="metric-card-value">{value}<small>{unit}</small></div>
+    <div className="metric-card-sub">{sub}</div>
+    <svg className="metric-sparkline" viewBox="0 0 300 76" preserveAspectRatio="none" aria-label={label + ' history'}><path d={path}/></svg>
+  </div>
 }
 
 function LiveTerminal({ token, serverId, sessionId, themeName, fontSize, onThemeChange, onFontChange, onConnectionChange }) {
@@ -236,10 +250,40 @@ export default function App() {
   const [terminalRevealSide, setTerminalRevealSide] = useState('right')
   const [terminalTheme, setTerminalTheme] = useState(() => localStorage.getItem('vps_placer_terminal_theme') || 'midnight')
   const [terminalFontSize, setTerminalFontSize] = useState(() => Number(localStorage.getItem('vps_placer_terminal_font_size') || 13))
+  const [metrics, setMetrics] = useState(null)
+  const [metricHistory, setMetricHistory] = useState({ cpu: [], memory: [], disk: [], network: [] })
+  const [metricsError, setMetricsError] = useState('')
   const terminalDragStart = useRef(null)
   const menuTimer = useRef(null)
   const previousPage = useRef('overview')
   const current = servers.find(server => server.id === selected) || servers[0]
+
+  useEffect(() => {
+    if (!token || !current || !current.hostKeyTrusted || !['overview', 'monitoring'].includes(active)) {
+      setMetrics(null)
+      return
+    }
+    let live = true
+    const loadMetrics = async () => {
+      try {
+        const result = await apiRequest('/api/servers/' + current.id + '/metrics', { token })
+        if (!live) return
+        setMetrics(result.metrics)
+        setMetricsError('')
+        setMetricHistory(history => ({
+          cpu: [...history.cpu, result.metrics.cpu].slice(-36),
+          memory: [...history.memory, result.metrics.memoryPercent].slice(-36),
+          disk: [...history.disk, result.metrics.diskPercent].slice(-36),
+          network: [...history.network, result.metrics.networkRxMbps + result.metrics.networkTxMbps].slice(-36)
+        }))
+      } catch (error) {
+        if (live) setMetricsError(error.message || 'Data resource tidak tersedia')
+      }
+    }
+    loadMetrics()
+    const timer = window.setInterval(loadMetrics, 6000)
+    return () => { live = false; window.clearInterval(timer) }
+  }, [token, current?.id, current?.hostKeyTrusted, active])
 
   const navigateTo = target => {
     if (target !== active) previousPage.current = active
@@ -412,8 +456,13 @@ export default function App() {
               <div><span>Alamat server</span><strong>{current.host}:{current.port || '22'}</strong></div>
               <div><span>Host key</span><strong><span className={current.hostKeyTrusted ? 'verification-mark verified' : 'verification-mark unverified'}>{current.hostKeyTrusted ? 'Terverifikasi' : current.hostKeyPending ? 'Menunggu persetujuan' : 'Belum diverifikasi'}</span></strong></div>
             </div>
-            <div className="section-head"><div><h2>Resource server</h2><p>Data live akan tersedia setelah sesi SSH aktif.</p></div></div>
-            <div className="stats-grid"><Stat icon={Cpu} label="CPU usage" value="—" sub="Menunggu sesi SSH" progress={0}/><Stat icon={Database} label="Memory" value="—" sub="Menunggu sesi SSH" progress={0}/><Stat icon={HardDrive} label="Storage" value="—" sub="Menunggu sesi SSH" progress={0}/><Stat icon={Wifi} label="Network" value="—" sub="Belum ada sesi aktif" progress={0}/></div>
+            <div className="section-head"><div><h2>Resource server</h2><p>{metrics ? 'Live · diperbarui otomatis setiap 6 detik' : current.hostKeyTrusted ? (metricsError || 'Mengambil data resource VPS...') : 'Verifikasi host key untuk mulai membaca resource.'}</p></div></div>
+            <div className="stats-grid">
+              <MetricCard icon={Cpu} label="CPU usage" value={metrics ? metrics.cpu.toFixed(1) : '—'} unit="%" sub={metrics ? 'Penggunaan prosesor' : 'Menunggu data'} points={metricHistory.cpu}/>
+              <MetricCard icon={Database} label="Memory" value={metrics ? metrics.memoryPercent.toFixed(1) : '—'} unit="%" sub={metrics ? metrics.memoryUsedMb.toFixed(0) + ' / ' + metrics.memoryTotalMb.toFixed(0) + ' MB' : 'Menunggu data'} points={metricHistory.memory}/>
+              <MetricCard icon={HardDrive} label="Storage" value={metrics ? metrics.diskPercent.toFixed(1) : '—'} unit="%" sub={metrics ? metrics.diskUsedMb.toFixed(0) + ' / ' + metrics.diskTotalMb.toFixed(0) + ' MB' : 'Menunggu data'} points={metricHistory.disk}/>
+              <MetricCard icon={Wifi} label="Network" value={metrics ? metrics.networkRxMbps.toFixed(2) : '—'} unit=" Mbps" sub={metrics ? 'RX · TX ' + metrics.networkTxMbps.toFixed(2) + ' Mbps' : 'Menunggu data'} points={metricHistory.network}/>
+            </div>
             <div className="ssh-test-action"><button className="btn primary" disabled={busy} onClick={testConnection}>{busy ? <LoaderCircle size={17} className="spin"/> : <Wifi size={17}/>} Tes koneksi SSH</button></div>
           </> : <Empty onAdd={() => setActive('add')}/>}
         </>}
@@ -423,7 +472,7 @@ export default function App() {
         </>}
         {active === 'terminal' && <section className={selectedTerminalSession && terminalSessionOpen ? 'terminal-workspace is-session-open' : 'terminal-workspace'}>
           {(!selectedTerminalSession || !terminalSessionOpen) ? <>
-            <div className="terminal-list-heading"><div><span className="eyebrow">SSH WORKSPACE</span><h1>Terminal</h1><p>{current?.name || 'Pilih VPS'} · {sessionsForServer.length} sesi</p></div></div>
+            <div className="terminal-list-heading"><div><p>{current?.name || 'Pilih VPS'} · {sessionsForServer.length} sesi</p></div></div>
             {current ? <div className="terminal-session-list">{sessionsForServer.length ? sessionsForServer.map(session => <button className="terminal-session-item" key={session.id} onClick={() => openTerminalSession(session.id)}><span className="terminal-session-icon"><Terminal size={19}/></span><span className="terminal-session-copy"><strong>{session.name}</strong><small>{session.status}{session.command ? ' · ' + session.command : ''}</small></span><ChevronRight size={18}/></button>) : <div className="terminal-session-empty"><Terminal size={25}/><strong>Belum ada sesi terminal</strong><span>Tekan + untuk membuat sesi baru.</span></div>}</div> : <div className="terminal-session-empty"><Server size={25}/><strong>Belum ada VPS dipilih</strong><button className="btn secondary" onClick={() => navigateTo('servers')}>Pilih server</button></div>}
             {current && <button className="terminal-create-session" aria-label="Buat sesi terminal" onClick={openCreateSession}><Plus size={25}/></button>}
           </> : <div className="terminal-session-view" style={!terminalSessionOpen ? {position:'fixed',left:'-200vw',top:0,width:'100vw',height:'100dvh',visibility:'hidden',pointerEvents:'none'} : {}}><LiveTerminal token={token} serverId={current?.id} sessionId={selectedTerminalSession.id} themeName={terminalTheme} fontSize={terminalFontSize} onThemeChange={changeTerminalTheme} onFontChange={changeTerminalFont} onConnectionChange={setTerminalConnection}/></div>}
@@ -431,14 +480,14 @@ export default function App() {
         </section>}
         {active === 'files' && <ToolPlaceholder icon={Folder} title="File manager" text="Browse, upload, download, and organize files on your VPS." detail="Remote file access belum tersedia karena sesi SSH interaktif belum dibuat."/>}
         {active === 'monitoring' && <section className="monitoring-page">
-          <div className="monitoring-server"><span>{current?.name || 'VPS'}</span><i className={current?.hostKeyTrusted ? 'monitoring-status online' : 'monitoring-status'}/></div>
-          <div className="monitoring-metrics">
-            <div><span>CPU</span><strong>—</strong><small>%</small></div>
-            <div><span>Memory</span><strong>—</strong><small>RAM</small></div>
-            <div><span>Storage</span><strong>—</strong><small>Disk</small></div>
-            <div><span>Network</span><strong>—</strong><small>Traffic</small></div>
-          </div>
-          <div className="monitoring-empty"><Activity size={22}/><span>Menunggu data SSH</span></div>
+          <div className="monitoring-server"><div><strong>{current?.name || 'VPS'}</strong><small>{metrics ? 'LIVE RESOURCE MONITOR' : current?.hostKeyTrusted ? (metricsError || 'Menghubungkan ke VPS...') : 'Host key belum diverifikasi'}</small></div><i className={metrics ? 'monitoring-status online' : 'monitoring-status'}/></div>
+          {current ? <div className="monitoring-chart-grid">
+            <MetricCard icon={Cpu} label="CPU usage" value={metrics ? metrics.cpu.toFixed(1) : '—'} unit="%" sub="Real-time processor load" points={metricHistory.cpu}/>
+            <MetricCard icon={Database} label="Memory" value={metrics ? metrics.memoryPercent.toFixed(1) : '—'} unit="%" sub={metrics ? metrics.memoryUsedMb.toFixed(0) + ' / ' + metrics.memoryTotalMb.toFixed(0) + ' MB used' : 'RAM utilization'} points={metricHistory.memory}/>
+            <MetricCard icon={HardDrive} label="Storage" value={metrics ? metrics.diskPercent.toFixed(1) : '—'} unit="%" sub={metrics ? metrics.diskUsedMb.toFixed(0) + ' / ' + metrics.diskTotalMb.toFixed(0) + ' MB used' : 'Root filesystem'} points={metricHistory.disk}/>
+            <MetricCard icon={Wifi} label="Network RX" value={metrics ? metrics.networkRxMbps.toFixed(2) : '—'} unit=" Mbps" sub={metrics ? 'TX ' + metrics.networkTxMbps.toFixed(2) + ' Mbps' : 'Inbound / outbound traffic'} points={metricHistory.network}/>
+          </div> : <div className="monitoring-empty"><Activity size={22}/><span>Pilih VPS untuk melihat monitoring.</span></div>}
+          <div className="monitoring-footnote">Grafik diperbarui setiap 6 detik. Aktivitas tetap terbaca meskipun VPS sedang idle.</div>
         </section>}
         {active === 'notifications' && <ToolPlaceholder icon={Bell} title="Notifications" text="Important server events, connection changes, and alerts." detail="You are all caught up. No notifications yet."/>}
         {active === 'settings' && <div className="tool-placeholder"><div className="tool-icon"><Settings size={25}/></div><p>{user.email}</p><button className="btn secondary" onClick={signOut}><LogOut size={16}/> Keluar dari workspace</button></div>}
