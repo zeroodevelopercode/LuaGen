@@ -133,8 +133,8 @@ function PageHeader({ title, icon: Icon, active, search, onSearchChange, toolsMe
       <button type="button" onClick={() => onNavigateTool('terminal')}><Terminal size={18}/><span><strong>Terminal</strong><small>SSH command line</small></span><ChevronRight size={16}/></button>
       <button type="button" onClick={() => onNavigateTool('files')}><Folder size={18}/><span><strong>File Manager</strong><small>Kelola file server</small></span><ChevronRight size={16}/></button>
       <button type="button" onClick={() => onNavigateTool('monitoring')}><Gauge size={18}/><span><strong>Monitoring</strong><small>Resource & aktivitas</small></span><ChevronRight size={16}/></button>
-      <button type="button" onClick={onEditServer}><Settings size={18}/><span><strong>Edit Configuration</strong><small>Ubah detail koneksi SSH</small></span><ChevronRight size={16}/></button>
       <button className="header-tools-delete" type="button" onClick={onDeleteServer}><Trash2 size={18}/><span><strong>Delete VPS</strong><small>Hapus VPS dari workspace</small></span><ChevronRight size={16}/></button>
+      <button className="header-tools-edit" type="button" onClick={onEditServer}><Settings size={18}/><span><strong>Edit Configuration</strong><small>Ubah detail koneksi SSH</small></span><ChevronRight size={16}/></button>
     </div>}
   </header>
 }
