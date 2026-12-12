@@ -1,43 +1,43 @@
 import http from 'node:http'
-import { createHash, createCipheriv, createDecipheriv, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
+import { createHash, createCipheriv, createDecipheriv, randomBytes, randomUUID, timingSafeEqual, scrypt as scryptCallback } from 'node:crypto'
+import { promisify } from 'node:util'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import net from 'node:net'
 import dns from 'node:dns/promises'
 import { Client } from 'ssh2'
 
+const scrypt = promisify(scryptCallback)
 const port = Number(process.env.PORT || 3001)
 const dataDir = process.env.DATA_DIR || '/data'
-const dataFile = path.join(dataDir, 'servers.json')
-const apiKey = process.env.VPS_PLACER_API_KEY || ''
+const dataFile = path.join(dataDir, 'workspace.json')
 const encryptionKey = Buffer.from(process.env.VPS_PLACER_ENCRYPTION_KEY || '', 'base64')
-const allowedOrigins = new Set([
-  'https://zeroodevelopercode.github.io',
-  'https://app.codexinternational.web.id'
-])
+const allowedOrigins = new Set(['https://zeroodevelopercode.github.io', 'capacitor://localhost', 'http://localhost', 'https://localhost'])
+const SESSION_DAYS = 30
 
-if (apiKey.length < 32) throw new Error('VPS_PLACER_API_KEY must be configured with at least 32 characters')
 if (encryptionKey.length !== 32) throw new Error('VPS_PLACER_ENCRYPTION_KEY must be a base64-encoded 32-byte key')
 
-let servers = []
+let store = { users: [], servers: [], sessions: [] }
 let writeQueue = Promise.resolve()
+const attempts = new Map()
 
 async function loadStore() {
   await fs.mkdir(dataDir, { recursive: true })
   try {
-    const raw = await fs.readFile(dataFile, 'utf8')
-    const parsed = JSON.parse(raw)
-    servers = Array.isArray(parsed) ? parsed : []
+    const parsed = JSON.parse(await fs.readFile(dataFile, 'utf8'))
+    if (Array.isArray(parsed)) store = { users: [], servers: [], sessions: [] }
+    else store = { users: parsed.users || [], servers: parsed.servers || [], sessions: parsed.sessions || [] }
   } catch (error) {
     if (error.code !== 'ENOENT') throw error
-    await fs.writeFile(dataFile, '[]', { mode: 0o600 })
+    await fs.writeFile(dataFile, JSON.stringify(store), { mode: 0o600 })
   }
+  store.sessions = store.sessions.filter(session => session.expiresAt > Date.now())
 }
 
 function saveStore() {
   writeQueue = writeQueue.then(async () => {
     const temp = dataFile + '.tmp'
-    await fs.writeFile(temp, JSON.stringify(servers), { mode: 0o600 })
+    await fs.writeFile(temp, JSON.stringify(store), { mode: 0o600 })
     await fs.rename(temp, dataFile)
   })
   return writeQueue
@@ -57,7 +57,7 @@ function decryptSecret(value) {
 }
 
 function publicServer(server) {
-  const { secret, pendingFingerprint, ...safe } = server
+  const { secret, userId, pendingFingerprint, ...safe } = server
   return { ...safe, hostKeyTrusted: Boolean(server.hostKeyFingerprint), hostKeyPending: Boolean(pendingFingerprint) }
 }
 
@@ -66,11 +66,21 @@ function send(res, status, body) {
   res.end(JSON.stringify(body))
 }
 
-function authorized(req) {
-  const header = req.headers.authorization || ''
-  const supplied = header.startsWith('Bearer ') ? Buffer.from(header.slice(7)) : Buffer.alloc(0)
-  const expected = Buffer.from(apiKey)
-  return supplied.length === expected.length && timingSafeEqual(supplied, expected)
+function tokenHash(token) {
+  return createHash('sha256').update(token).digest('hex')
+}
+
+function rateAllowed(req, res) {
+  const key = req.socket.remoteAddress || 'unknown'
+  const now = Date.now()
+  const recent = (attempts.get(key) || []).filter(time => now - time < 60_000)
+  if (recent.length >= 12) {
+    send(res, 429, { error: 'Terlalu banyak percobaan. Coba lagi sebentar.' })
+    return false
+  }
+  recent.push(now)
+  attempts.set(key, recent)
+  return true
 }
 
 async function readBody(req) {
@@ -80,6 +90,21 @@ async function readBody(req) {
     if (raw.length > 16_384) throw new Error('Request body too large')
   }
   return raw ? JSON.parse(raw) : {}
+}
+
+async function createSession(user) {
+  const token = randomBytes(32).toString('base64url')
+  store.sessions.push({ tokenHash: tokenHash(token), userId: user.id, expiresAt: Date.now() + SESSION_DAYS * 86400000 })
+  await saveStore()
+  return token
+}
+
+function findSession(req) {
+  const header = req.headers.authorization || ''
+  if (!header.startsWith('Bearer ')) return null
+  const hash = tokenHash(header.slice(7))
+  const session = store.sessions.find(item => item.tokenHash === hash && item.expiresAt > Date.now())
+  return session ? store.users.find(user => user.id === session.userId) : null
 }
 
 function isPublicAddress(address) {
@@ -131,10 +156,7 @@ async function connectSsh(record) {
     client.on('error', error => finish(error))
     client.on('ready', () => finish(null, { fingerprint }))
     client.connect({
-      host: address,
-      port: record.port,
-      username: record.username,
-      password,
+      host: address, port: record.port, username: record.username, password,
       readyTimeout: 12000,
       hostVerifier: key => {
         fingerprint = createHash('sha256').update(key).digest('base64')
@@ -159,24 +181,56 @@ const server = http.createServer(async (req, res) => {
   res.setHeader('X-Frame-Options', 'DENY')
   res.setHeader('Referrer-Policy', 'no-referrer')
   res.setHeader('Cache-Control', 'no-store')
-
   if (req.method === 'OPTIONS') return res.writeHead(204).end()
-  const url = new URL(req.url, 'http://localhost')
 
-  if (req.method === 'GET' && (url.pathname === '/health' || url.pathname === '/api/health')) {
-    return send(res, 200, { ok: true, service: 'vps-placer-api', status: 'online', ssh: 'ready', storage: 'persistent' })
+  const url = new URL(req.url, 'http://localhost')
+  if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/health' || url.pathname === '/api/health')) {
+    return send(res, 200, { ok: true, service: 'vps-placer-api', status: 'online', auth: 'workspace', ssh: 'ready', storage: 'persistent' })
   }
-  if (req.method === 'GET' && url.pathname === '/') {
-    return send(res, 200, { name: 'VPS Placer API', version: '0.2.0', endpoints: ['/api/servers', '/api/servers/:id/test', '/api/servers/:id/trust'] })
-  }
-  if (!url.pathname.startsWith('/api/')) return send(res, 404, { error: 'Not found' })
-  if (!authorized(req)) return send(res, 401, { error: 'Unauthorized' })
 
   try {
-    if (req.method === 'GET' && url.pathname === '/api/servers') {
-      return send(res, 200, { servers: servers.map(publicServer) })
+    if (req.method === 'POST' && (url.pathname === '/api/auth/register' || url.pathname === '/api/auth/login')) {
+      if (!rateAllowed(req, res)) return
+      const body = await readBody(req)
+      const email = String(body.email || '').trim().toLowerCase()
+      const password = String(body.password || '')
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 190) return send(res, 400, { error: 'Alamat email tidak valid.' })
+      if (password.length < 10 || password.length > 200) return send(res, 400, { error: 'Password akun minimal 10 karakter.' })
+      let user = store.users.find(item => item.email === email)
+      if (url.pathname.endsWith('/register')) {
+        if (user) return send(res, 409, { error: 'Akun dengan email ini sudah terdaftar.' })
+        const salt = randomBytes(16)
+        const hash = await scrypt(password, salt, 64)
+        user = { id: randomUUID(), email, salt: salt.toString('hex'), passwordHash: hash.toString('hex'), createdAt: new Date().toISOString() }
+        store.users.push(user)
+      } else {
+        if (!user) return send(res, 401, { error: 'Email atau password salah.' })
+        const hash = await scrypt(password, Buffer.from(user.salt, 'hex'), 64)
+        const expected = Buffer.from(user.passwordHash, 'hex')
+        if (hash.length !== expected.length || !timingSafeEqual(hash, expected)) return send(res, 401, { error: 'Email atau password salah.' })
+      }
+      const token = await createSession(user)
+      return send(res, 200, { token, user: { id: user.id, email: user.email }, expiresIn: SESSION_DAYS * 86400 })
     }
 
+    if (req.method === 'POST' && url.pathname === '/api/auth/logout') {
+      const user = findSession(req)
+      if (!user) return send(res, 401, { error: 'Sesi tidak valid.' })
+      const token = req.headers.authorization.slice(7)
+      store.sessions = store.sessions.filter(item => item.tokenHash !== tokenHash(token))
+      await saveStore()
+      return send(res, 200, { ok: true })
+    }
+
+    const user = findSession(req)
+    if (!user) return send(res, 401, { error: 'Sesi berakhir. Silakan masuk kembali.' })
+
+    if (req.method === 'GET' && url.pathname === '/api/auth/me') {
+      return send(res, 200, { user: { id: user.id, email: user.email } })
+    }
+    if (req.method === 'GET' && url.pathname === '/api/servers') {
+      return send(res, 200, { servers: store.servers.filter(item => item.userId === user.id).map(publicServer) })
+    }
     if (req.method === 'POST' && url.pathname === '/api/servers') {
       const body = await readBody(req)
       const name = String(body.name || '').trim()
@@ -189,27 +243,21 @@ const server = http.createServer(async (req, res) => {
       if (!password || password.length > 4096) return send(res, 400, { error: 'Password SSH wajib diisi dan maksimal 4096 karakter.' })
       if (!Number.isInteger(portNumber) || portNumber < 1 || portNumber > 65535) return send(res, 400, { error: 'Port tidak valid.' })
       await resolvePublicHost(host)
-      const record = {
-        id: randomUUID(), name, host, port: portNumber, username,
-        secret: encryptSecret(password), status: 'Not connected',
-        createdAt: new Date().toISOString(), hostKeyFingerprint: null, pendingFingerprint: null
-      }
-      servers.push(record)
+      const record = { id: randomUUID(), userId: user.id, name, host, port: portNumber, username, secret: encryptSecret(password), status: 'Not connected', createdAt: new Date().toISOString(), hostKeyFingerprint: null, pendingFingerprint: null }
+      store.servers.push(record)
       await saveStore()
       return send(res, 201, { server: publicServer(record) })
     }
 
     const match = url.pathname.match(/^\/api\/servers\/([0-9a-f-]+)(?:\/(test|trust))?$/i)
     if (!match) return send(res, 404, { error: 'Endpoint not found' })
-    const record = servers.find(item => item.id === match[1])
+    const record = store.servers.find(item => item.id === match[1] && item.userId === user.id)
     if (!record) return send(res, 404, { error: 'Server tidak ditemukan.' })
-
     if (req.method === 'DELETE' && !match[2]) {
-      servers = servers.filter(item => item.id !== record.id)
+      store.servers = store.servers.filter(item => item.id !== record.id)
       await saveStore()
       return send(res, 200, { ok: true })
     }
-
     if (req.method === 'POST' && match[2] === 'test') {
       try {
         const result = await connectSsh(record)
@@ -226,11 +274,9 @@ const server = http.createServer(async (req, res) => {
       } catch (error) {
         record.status = 'Connection failed'
         await saveStore()
-        const message = /host key|signature|handshake/i.test(error.message) ? 'Host key tidak cocok. Koneksi ditolak.' : 'Koneksi SSH gagal. Periksa alamat, port, username, dan kredensial.'
-        return send(res, 502, { error: message })
+        return send(res, 502, { error: /host key|signature|handshake/i.test(error.message) ? 'Host key tidak cocok. Koneksi ditolak.' : 'Koneksi SSH gagal. Periksa alamat, port, username, dan kredensial.' })
       }
     }
-
     if (req.method === 'POST' && match[2] === 'trust') {
       const body = await readBody(req)
       const supplied = String(body.fingerprint || '')
@@ -243,7 +289,6 @@ const server = http.createServer(async (req, res) => {
       await saveStore()
       return send(res, 200, { ok: true, hostKeyTrusted: true })
     }
-
     return send(res, 405, { error: 'Method not allowed' })
   } catch (error) {
     const status = /too large/i.test(error.message) ? 413 : /JSON|Unexpected token/i.test(error.message) ? 400 : 400
@@ -252,6 +297,4 @@ const server = http.createServer(async (req, res) => {
 })
 
 await loadStore()
-server.listen(port, '0.0.0.0', () => {
-  console.log(`VPS Placer API listening on ${port}; loaded ${servers.length} server profiles`)
-})
+server.listen(port, '0.0.0.0', () => console.log(`VPS Placer API listening on ${port}; loaded ${store.servers.length} server profiles`))
