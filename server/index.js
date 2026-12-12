@@ -401,22 +401,22 @@ websocketServer.on('connection', (ws, req, grant) => {
   ws.on('close', cleanup)
   ws.on('error', cleanup)
   client.on('error', error => {
-    if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: 'error', message: String(error.message || 'Koneksi SSH gagal').slice(0, 180) }))
+    if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'error', message: String(error.message || 'Koneksi SSH gagal').slice(0, 180) }))
     cleanup()
-    if (ws.readyState === ws.OPEN) ws.close(1011, 'Koneksi SSH gagal')
+    if (ws.readyState === 1) ws.close(1011, 'Koneksi SSH gagal')
   })
   client.on('ready', () => {
     client.shell({ term: 'xterm-256color', cols: 100, rows: 30 }, (error, shell) => {
       if (error) {
-        if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: 'error', message: 'Tidak dapat membuka shell SSH.' }))
+        if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'error', message: 'Tidak dapat membuka shell SSH.' }))
         cleanup()
-        if (ws.readyState === ws.OPEN) ws.close(1011, 'Shell SSH gagal')
+        if (ws.readyState === 1) ws.close(1011, 'Shell SSH gagal')
         return
       }
       stream = shell
-      shell.on('data', data => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: 'output', data: data.toString('base64') })) })
-      shell.on('close', () => { if (ws.readyState === ws.OPEN) ws.close(1000, 'Shell ditutup'); cleanup() })
-      if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: 'ready', username: record.username }))
+      shell.on('data', data => { if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'output', data: data.toString('base64') })) })
+      shell.on('close', () => { if (ws.readyState === 1) ws.close(1000, 'Shell ditutup'); cleanup() })
+      if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'ready', username: record.username }))
     })
   })
   ws.on('message', raw => {
@@ -442,9 +442,9 @@ websocketServer.on('connection', (ws, req, grant) => {
       }
     })
   }).catch(error => {
-    if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: 'error', message: String(error.message || 'Host VPS tidak dapat dijangkau').slice(0, 180) }))
+    if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'error', message: String(error.message || 'Host VPS tidak dapat dijangkau').slice(0, 180) }))
     cleanup()
-    if (ws.readyState === ws.OPEN) ws.close(1011, 'Host VPS tidak dapat dijangkau')
+    if (ws.readyState === 1) ws.close(1011, 'Host VPS tidak dapat dijangkau')
   })
 })
 
