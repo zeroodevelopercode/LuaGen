@@ -95,3 +95,39 @@ button:focus:not(:focus-visible){outline:none}
  .add-server-actions .btn{width:100%}
  .page-content{width:100%;max-width:100%;overflow-x:clip}
 }
+
+
+/* VPS list / selected server information layout */
+.server-list-layout{display:grid;grid-template-columns:minmax(230px,.38fr) minmax(0,1fr);gap:14px;min-height:340px}
+.server-list-sidebar{background:var(--surface);border:1px solid var(--line);border-radius:11px;padding:12px;min-width:0}
+.server-list-label{font-size:9px;font-weight:700;letter-spacing:1.2px;color:#8794ac;padding:5px 7px 12px}
+.server-list-item{display:flex;align-items:center;gap:10px;width:100%;padding:11px 8px;background:transparent;border:0;border-radius:8px;text-align:left;color:#aeb5c2;min-width:0}
+.server-list-item.selected{background:#2a303a;color:#eef1f7}
+.server-list-item>svg{margin-left:auto;flex:none}
+.server-list-copy{display:grid;gap:4px;min-width:0;flex:1}
+.server-list-copy strong{font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.server-list-copy small{font-size:9px;color:#9299a7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.server-list-copy .server-list-status{color:#c4c9d2}
+.server-list-empty{padding:20px 8px;color:var(--muted);font-size:10px}
+.server-list-placeholder{border:1px dashed #3b414c;border-radius:11px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;color:#9aa5b8;text-align:center;padding:25px}
+.server-list-placeholder strong{font-size:12px;color:#dce1eb}
+.server-list-placeholder span{font-size:10px;max-width:260px;line-height:1.6}
+.server-info-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:24px}
+.server-info-summary>div{display:grid;gap:9px;align-content:start;min-width:0;padding:15px;background:var(--surface);border:1px solid var(--line);border-radius:10px}
+.server-info-summary>div>span{font-size:10px;color:var(--muted)}
+.server-info-summary>div>strong{font-size:11px;color:#e1e5ed;overflow-wrap:anywhere}
+.server-info-summary .status-pill{justify-self:start}
+.secret-field textarea{width:100%;resize:vertical;min-height:100px;background:#191b20;border:1px solid #363b45;border-radius:9px;color:#e8eaf0;padding:12px 13px;font-size:12px;min-width:0}
+.bottom-bubble-nav{z-index:999!important;pointer-events:auto!important;isolation:isolate;touch-action:manipulation!important}
+.bottom-bubble-nav .bubble-nav-item{position:relative;z-index:1000;pointer-events:auto!important;touch-action:manipulation!important;min-width:49px;min-height:49px;flex-shrink:0;cursor:pointer}
+.bottom-bubble-nav .bubble-nav-item.active,.bottom-bubble-nav .bubble-add-item.active{background:#f4f5f7!important;color:#20242b!important;box-shadow:0 3px 12px #0005!important}
+.bottom-bubble-nav .bubble-nav-item svg{pointer-events:none}
+@media(max-width:620px){
+ .server-list-layout{grid-template-columns:1fr;min-height:0}
+ .server-list-sidebar{padding:10px}
+ .server-list-placeholder{min-height:150px}
+ .server-info-summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .server-info-summary>div{padding:12px}
+ .server-list-item{min-height:66px}
+ .bottom-bubble-nav{z-index:999!important;bottom:calc(16px + env(safe-area-inset-bottom,0px))!important}
+}
