@@ -98,7 +98,7 @@ function AddServer({ onAdd }) {
   </section>
 }
 
-function PageHeader({ title, icon: Icon, active, search, onSearchChange, toolsMenuOpen, toolsMenuClosing, onToggleTools, onNavigateTool, onBack, onInfo, onTerminalSwipe, onTerminalDrag, terminalDragX = 0, terminalDragging = false, terminalRevealSide = 'right', terminalReveal = false }) {
+function PageHeader({ title, icon: Icon, active, search, onSearchChange, toolsMenuOpen, toolsMenuClosing, onToggleTools, onNavigateTool, onDeleteServer, onBack, onInfo, onTerminalSwipe, onTerminalDrag, terminalDragX = 0, terminalDragging = false, terminalRevealSide = 'right', terminalReveal = false }) {
   const [shown, setShown] = useState(title)
   const [previous, setPrevious] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
@@ -133,6 +133,7 @@ function PageHeader({ title, icon: Icon, active, search, onSearchChange, toolsMe
       <button type="button" onClick={() => onNavigateTool('terminal')}><Terminal size={18}/><span><strong>Terminal</strong><small>SSH command line</small></span><ChevronRight size={16}/></button>
       <button type="button" onClick={() => onNavigateTool('files')}><Folder size={18}/><span><strong>File Manager</strong><small>Kelola file server</small></span><ChevronRight size={16}/></button>
       <button type="button" onClick={() => onNavigateTool('monitoring')}><Gauge size={18}/><span><strong>Monitoring</strong><small>Resource & aktivitas</small></span><ChevronRight size={16}/></button>
+      <button className="header-tools-delete" type="button" onClick={onDeleteServer}><Trash2 size={18}/><span><strong>Delete VPS</strong><small>Hapus VPS dari workspace</small></span><ChevronRight size={16}/></button>
     </div>}
   </header>
 }
@@ -236,6 +237,10 @@ export default function App() {
   const [powerNotice, setPowerNotice] = useState(false)
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false)
   const [toolsMenuClosing, setToolsMenuClosing] = useState(false)
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
+  const [deleteVerifyName, setDeleteVerifyName] = useState('')
+  const [deleteBusy, setDeleteBusy] = useState(false)
+  const [deleteError, setDeleteError] = useState('')
   const [terminalSessions, setTerminalSessions] = useState(() => { try { return JSON.parse(localStorage.getItem('vps_placer_terminal_sessions') || '{}') } catch { return {} } })
   const [activeTerminalSession, setActiveTerminalSession] = useState('')
   const [terminalHeaderVisible, setTerminalHeaderVisible] = useState(true)
@@ -401,6 +406,38 @@ export default function App() {
     setNotice('Server berhasil disimpan. Jalankan tes koneksi untuk memverifikasi SSH.')
   }
 
+  const deleteCurrentServer = async () => {
+    if (!current || deleteVerifyName.trim() !== current.name || deleteBusy) return
+    setDeleteBusy(true)
+    setDeleteError('')
+    try {
+      const deletedId = current.id
+      await apiRequest('/api/servers/' + deletedId, { token, method: 'DELETE' })
+      const remaining = servers.filter(server => server.id !== deletedId)
+      setServers(remaining)
+      setSelected(remaining[0]?.id || '')
+      setTerminalSessions(all => {
+        const updated = { ...all }
+        delete updated[deletedId]
+        localStorage.setItem('vps_placer_terminal_sessions', JSON.stringify(updated))
+        return updated
+      })
+      setDeleteConfirmOpen(false)
+      setDeleteVerifyName('')
+      setActive('servers')
+      setNotice('VPS berhasil dihapus dari workspace.')
+    } catch (error) {
+      setDeleteError(error.message || 'Gagal menghapus VPS. Coba lagi.')
+    } finally { setDeleteBusy(false) }
+  }
+
+  const openDeleteConfirmation = () => {
+    if (!current) { setNotice('Pilih VPS terlebih dahulu.'); return }
+    setDeleteVerifyName('')
+    setDeleteError('')
+    setDeleteConfirmOpen(true)
+  }
+
   const testConnection = async () => {
     if (!current) return
     setBusy(true)
@@ -446,7 +483,7 @@ export default function App() {
 
   return <div className="app-shell">
     <main className="main-area">
-      {(active !== 'terminal' || !selectedTerminalSession || terminalHeaderVisible) && <PageHeader title={active === 'terminal' && terminalSessionOpen && selectedTerminalSession ? selectedTerminalSession.name : currentHeader.title} icon={Server} active={active === 'terminal' && !terminalSessionOpen ? 'terminal-list' : active} search={search} onSearchChange={setSearch} toolsMenuOpen={toolsMenuOpen} toolsMenuClosing={toolsMenuClosing} onToggleTools={toggleToolsMenu} onNavigateTool={navigateTo} onBack={active === 'terminal' ? (terminalSessionOpen ? closeTerminalSession : goBackFromMonitoring) : goBackFromMonitoring} onInfo={() => setTerminalInfoOpen(true)} onTerminalSwipe={hideTerminalHeader} onTerminalDrag={dragTerminalHeader} terminalDragX={terminalHeaderDragX} terminalDragging={terminalHeaderDragging} terminalRevealSide={terminalRevealSide} terminalReveal={active === 'terminal' && !!selectedTerminalSession && terminalSessionOpen && terminalHeaderVisible}/>}
+      {(active !== 'terminal' || !selectedTerminalSession || terminalHeaderVisible) && <PageHeader title={active === 'terminal' && terminalSessionOpen && selectedTerminalSession ? selectedTerminalSession.name : currentHeader.title} icon={Server} active={active === 'terminal' && !terminalSessionOpen ? 'terminal-list' : active} search={search} onSearchChange={setSearch} toolsMenuOpen={toolsMenuOpen} toolsMenuClosing={toolsMenuClosing} onToggleTools={toggleToolsMenu} onNavigateTool={navigateTo} onDeleteServer={openDeleteConfirmation} onBack={active === 'terminal' ? (terminalSessionOpen ? closeTerminalSession : goBackFromMonitoring) : goBackFromMonitoring} onInfo={() => setTerminalInfoOpen(true)} onTerminalSwipe={hideTerminalHeader} onTerminalDrag={dragTerminalHeader} terminalDragX={terminalHeaderDragX} terminalDragging={terminalHeaderDragging} terminalRevealSide={terminalRevealSide} terminalReveal={active === 'terminal' && !!selectedTerminalSession && terminalSessionOpen && terminalHeaderVisible}/>}
       <div className="page-content page-transition" key={active}>
         {active === 'overview' && <>
           {current ? <>
@@ -506,6 +543,7 @@ export default function App() {
       <div className="terminal-info-rows"><div><span>Nama sesi</span><strong>{selectedTerminalSession.name}</strong></div><div><span>Server</span><strong>{current?.name || 'VPS'}</strong></div><div><span>Alamat</span><strong>{current ? current.host + ':' + (current.port || 22) : '—'}</strong></div><div><span>SSH username</span><strong>{current?.username || 'root'}</strong></div><div><span>Host key</span><strong>{current?.hostKeyTrusted ? 'Terverifikasi' : 'Belum diverifikasi'}</strong></div><div><span>Dibuat</span><strong>{selectedTerminalSession.createdAt ? new Date(selectedTerminalSession.createdAt).toLocaleString('id-ID') : '—'}</strong></div></div>
       <button className="terminal-info-close" type="button" onClick={() => setTerminalInfoOpen(false)}>Tutup</button><button className="terminal-remove-session" type="button" onClick={removeTerminalSession}><Trash2 size={15}/> Remove session</button><button className="terminal-poweroff-button" type="button" onClick={powerOffTerminalSession}>Power off session</button></section></div>}
     {addSessionOpen && <div className="terminal-info-backdrop" role="presentation" onClick={() => setAddSessionOpen(false)}><form className="terminal-info-modal terminal-create-modal" role="dialog" aria-modal="true" aria-labelledby="terminal-create-title" onSubmit={event => {event.preventDefault();createTerminalSession()}} onClick={event => event.stopPropagation()}><div className="terminal-info-heading"><span className="terminal-info-symbol"><Terminal size={19}/></span><button type="button" aria-label="Tutup" onClick={() => setAddSessionOpen(false)}><X size={18}/></button></div><h2 id="terminal-create-title">Buat session</h2><p className="terminal-info-subtitle">Masukkan nama untuk pekerjaan yang akan dijalankan.</p><label className="terminal-session-name-field">Nama session<input autoFocus required maxLength={60} placeholder="Contoh: Setup server" value={newSessionName} onChange={event => setNewSessionName(event.target.value)}/></label><div className="terminal-create-actions"><button className="terminal-info-close" type="button" onClick={() => setAddSessionOpen(false)}>Batal</button><button className="terminal-create-submit" type="submit"><Plus size={15}/> Buat session</button></div></form></div>}
+    {deleteConfirmOpen && current && <div className="terminal-info-backdrop delete-vps-backdrop" role="presentation" onClick={() => {if (!deleteBusy) setDeleteConfirmOpen(false)}}><form className="terminal-info-modal delete-vps-modal" role="dialog" aria-modal="true" aria-labelledby="delete-vps-title" onSubmit={event => {event.preventDefault();deleteCurrentServer()}} onClick={event => event.stopPropagation()}><div className="terminal-info-heading"><span className="delete-vps-symbol"><Trash2 size={20}/></span><button type="button" aria-label="Tutup konfirmasi" disabled={deleteBusy} onClick={() => setDeleteConfirmOpen(false)}><X size={18}/></button></div><h2 id="delete-vps-title">Hapus VPS?</h2><p className="terminal-info-subtitle">VPS <strong>{current.name}</strong> akan dihapus dari workspace VpsX, termasuk data koneksi yang tersimpan. Server fisik di provider tidak akan dimatikan atau dihancurkan.</p><div className="delete-vps-warning"><AlertCircle size={16}/><span>Tindakan ini tidak dapat dibatalkan dari VpsX.</span></div><label className="terminal-session-name-field">Ketik <strong>{current.name}</strong> untuk verifikasi<input autoFocus autoComplete="off" spellCheck="false" maxLength="80" placeholder="Nama VPS" value={deleteVerifyName} onChange={event => setDeleteVerifyName(event.target.value)}/></label>{deleteError && <p className="delete-vps-error">{deleteError}</p>}<div className="terminal-create-actions"><button className="terminal-info-close" type="button" disabled={deleteBusy} onClick={() => setDeleteConfirmOpen(false)}>Batal</button><button className="delete-vps-submit" type="submit" disabled={deleteBusy || deleteVerifyName.trim() !== current.name}>{deleteBusy ? <LoaderCircle size={15} className="spin"/> : <Trash2 size={15}/>} {deleteBusy ? 'Menghapus...' : 'Hapus VPS'}</button></div></form></div>}
     {notice && <div className="alert-backdrop" role="presentation" onClick={() => {setNotice('');setFingerprint('')}}><section className="alert-card" role="dialog" aria-modal="true" onClick={event => event.stopPropagation()}><div className={fingerprint ? 'alert-symbol warning' : /berhasil|disimpan|terverifikasi/i.test(notice) ? 'alert-symbol success' : 'alert-symbol error'}>{fingerprint ? <ShieldCheck size={25}/> : /berhasil|disimpan|terverifikasi/i.test(notice) ? <Check size={25}/> : <AlertCircle size={25}/>}</div><p>{notice}</p>{fingerprint && <div className="alert-fingerprint"><code>{fingerprint}</code><small>Cocokkan fingerprint ini dengan informasi dari penyedia VPS sebelum menyetujui.</small><button className="btn primary" disabled={busy} onClick={trustHost}><Check size={15}/> Verifikasi host key</button></div>}</section></div>}
   </div>
 }
