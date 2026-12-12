@@ -74,7 +74,7 @@ export default function App() {
     </main>
     <nav className="bottom-bubble-nav" aria-label="Navigasi utama">
       <button aria-label="VPS" title="VPS" className={active === "servers" ? "bubble-nav-item active" : "bubble-nav-item"} onClick={() => changeMainPage("servers")}><Server size={21} strokeWidth={2.1}/></button>
-      <button aria-label="Tambah server" title="Tambah server" className="bubble-nav-item bubble-add-item" onClick={() => setShowAdd(true)}><Plus size={23} strokeWidth={2.1}/></button>
+      <button aria-label="Tambah server" title="Tambah server" className="bubble-nav-item bubble-add-item" onClick={() => setActive("add")}><Plus size={23} strokeWidth={2.1}/></button>
       <button aria-label="Info VPS" title="Info VPS" className={active === "overview" ? "bubble-nav-item active" : "bubble-nav-item"} onClick={() => changeMainPage("overview")}><Activity size={21} strokeWidth={2.1}/></button>
     </nav>
     {powerNotice && <div className="modal-backdrop" onMouseDown={e => e.target === e.currentTarget && setPowerNotice(false)}><div className="power-notice-modal"><span className="power-notice-icon"><Power size={22}/></span><h2>Power control belum tersedia</h2><p>Tombol ini sudah disiapkan, tetapi backend SSH/API aman belum tersedia untuk menjalankan shutdown. VPS tidak dimatikan dari preview ini.</p><button className="btn primary" onClick={() => setPowerNotice(false)}>Mengerti</button></div></div>}
