@@ -493,3 +493,8 @@ button:focus:not(:focus-visible){outline:none}
 .terminal-poweroff-button{width:100%;height:40px;margin-top:8px;border:1px solid #74434a;border-radius:11px;background:#3a2027;color:#ffb5bd;font-size:11px;font-weight:700}
 .terminal-info-modal{max-height:calc(100dvh - 36px);overflow-y:auto}
 @media(max-width:620px){.xterm-host{padding-left:12px;padding-right:12px;padding-bottom:calc(100px + env(safe-area-inset-bottom,0px))}.terminal-command-dock{left:12px;right:12px}}
+
+.server-floating-header.terminal-header-from-left{animation-name:terminalHeaderFromLeft!important}
+.server-floating-header.terminal-header-from-right{animation-name:terminalHeaderFromRight!important}
+@keyframes terminalHeaderFromLeft{from{opacity:0;transform:translate3d(-108%,0,0);filter:blur(5px)}to{opacity:1;transform:translate3d(0,0,0);filter:blur(0)}}
+.terminal-header-actions{flex-direction:row}
