@@ -299,3 +299,13 @@ button:focus:not(:focus-visible){outline:none}
  .alert-card{padding:22px 19px 19px}
 }
 @media(prefers-reduced-motion:reduce){.alert-backdrop,.alert-card{animation:none}.monitoring-back,.ssh-test-action .btn{transition:none}}
+
+
+/* Connection state colors and text-only host verification highlight */
+.status-pill.connected{background:rgba(49,190,125,.14);color:#79dda9}
+.status-pill.connected i{background:#57d493;box-shadow:0 0 0 3px rgba(87,212,147,.13)}
+.status-pill.disconnected{background:rgba(232,91,103,.14);color:#f19aa2}
+.status-pill.disconnected i{background:#ef7883;box-shadow:0 0 0 3px rgba(239,120,131,.13)}
+.verification-mark{display:inline;padding:3px 7px;border-radius:5px;font-size:10px;line-height:1.5;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.verification-mark.verified{color:#76d9a3;background:rgba(56,190,124,.16)}
+.verification-mark.unverified{color:#f18d97;background:rgba(231,82,96,.16)}
