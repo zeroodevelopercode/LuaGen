@@ -65,7 +65,7 @@ function decryptSecret(value) {
 async function readServerMetrics(record) {
   const host = await resolvePublicHost(record.host)
   const command = String.raw`LC_ALL=C
-cpu=$(top -bn1 2>/dev/null | awk -F'[, ]+' '/Cpu\\(s\\)/ {for(i=1;i<=NF;i++) if($i=="id"){v=$(i-1);gsub(/[^0-9.]/,"",v);printf "%.1f",100-v;exit}}')
+cpu=$(top -bn1 2>/dev/null | awk -F'[, ]+' '/Cpu\(s\)/ {for(i=1;i<=NF;i++) if($i=="id"){v=$(i-1);gsub(/[^0-9.]/,"",v);printf "%.1f",100-v;exit}}')
 [ -n "$cpu" ] || cpu=0
 mem=$(awk '/MemTotal:/ {t=$2} /MemAvailable:/ {a=$2} END {u=t-a; printf "%.1f %.1f %.1f",u/1024,t/1024,(u/t)*100}' /proc/meminfo)
 set -- $mem
