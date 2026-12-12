@@ -6,7 +6,7 @@ import {
   Activity, Bell, ChevronRight, CircleHelp, Cpu, Database, Folder, HardDrive,
   Plus, Power, Search, Server, Settings, ShieldCheck, Terminal, Wifi, X,
   MoreHorizontal, Gauge, Cloud, LockKeyhole, Eye, EyeOff, LogOut, LoaderCircle,
-  Check, AlertCircle, Mail, ArrowRight, ChevronLeft, Info, Trash2
+  Check, AlertCircle, Mail, ArrowRight, Info, Trash2
 } from 'lucide-react'
 
 const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
@@ -122,7 +122,7 @@ function PageHeader({ title, icon: Icon, active, search, onSearchChange, toolsMe
         {previous && <span key={previous + '-out'} className="header-title-out">{previous}</span>}
         <span key={shown + '-in'} className="header-title-in">{shown}</span>
       </div>
-      {canSearch ? <button className="header-search-trigger" type="button" aria-label="Cari server" onClick={() => setSearchOpen(true)}><Search size={20}/></button> : canShowTools ? <button className={toolsMenuOpen ? 'header-tools-trigger is-open' : 'header-tools-trigger'} type="button" aria-label="Buka menu fitur VPS" aria-expanded={toolsMenuOpen} onClick={onToggleTools}><span/><span/><span/></button> : (isMonitoring || isTerminal) ? <div className="terminal-header-actions">{active === 'terminal' && <button className="terminal-info-trigger" type="button" aria-label="Info sesi" onClick={onInfo}><Info size={19}/></button>}<button className="monitoring-back" type="button" aria-label="Kembali" onClick={onBack}>{isTerminal ? <ChevronRight size={21}/> : <ChevronLeft size={21}/>}</button></div> : <span className="server-header-right" aria-hidden="true"/>}
+      {canSearch ? <button className="header-search-trigger" type="button" aria-label="Cari server" onClick={() => setSearchOpen(true)}><Search size={20}/></button> : canShowTools ? <button className={toolsMenuOpen ? 'header-tools-trigger is-open' : 'header-tools-trigger'} type="button" aria-label="Buka menu fitur VPS" aria-expanded={toolsMenuOpen} onClick={onToggleTools}><span/><span/><span/></button> : (isMonitoring || isTerminal) ? <div className="terminal-header-actions">{active === 'terminal' && <button className="terminal-info-trigger" type="button" aria-label="Info sesi" onClick={onInfo}><Info size={19}/></button>}<button className="monitoring-back" type="button" aria-label="Kembali" onClick={onBack}><ChevronRight size={21}/></button></div> : <span className="server-header-right" aria-hidden="true"/>}
     </div>
     {canSearch && <div className="server-header-search">
       <span className="header-search-icon"><Search size={20}/></span>
