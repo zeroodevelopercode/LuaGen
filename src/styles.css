@@ -649,3 +649,26 @@ button:focus:not(:focus-visible){outline:none}
 .xterm-host .xterm{margin-top:0!important;height:100%!important;min-height:0!important}
 @media(max-width:620px){.xterm-host{padding-top:calc(84px + env(safe-area-inset-top,0px))!important}.xterm-host .xterm{margin-top:0!important;height:100%!important}}
 .terminal-list-heading .eyebrow,.terminal-list-heading h1{display:none!important}
+
+/* VpsX identity and guarded VPS deletion */
+.header-tools-menu .header-tools-delete{border-top:1px solid #ffffff12;border-radius:0 0 11px 11px;margin-top:3px;padding-top:12px}
+.header-tools-menu .header-tools-delete>svg:first-child{color:#ef8993}
+.header-tools-menu .header-tools-delete strong{color:#f0a0a8}
+.delete-vps-backdrop{z-index:2400}
+.delete-vps-symbol{width:40px;height:40px;display:grid;place-items:center;border-radius:13px;background:#482b32;color:#f18c98}
+.delete-vps-modal h2{margin-top:17px}
+.delete-vps-modal .terminal-info-subtitle strong{color:#e7edf8}
+.delete-vps-warning{display:flex;align-items:flex-start;gap:9px;padding:11px 12px;border:1px solid #684047;border-radius:11px;background:#4a2b321f;color:#e9a0a8;font-size:10px;line-height:1.5}
+.delete-vps-warning svg{flex:none}
+.delete-vps-modal .terminal-session-name-field{display:grid;gap:8px;margin-top:15px;color:#cbd5e5;font-size:10px}
+.delete-vps-modal .terminal-session-name-field strong{color:#f0a0a8}
+.delete-vps-modal .terminal-session-name-field input{width:100%;height:42px;padding:0 12px;border:1px solid #414958;border-radius:10px;background:#11151c;color:#eef2f8;font:500 12px 'DM Sans',sans-serif;outline:none}
+.delete-vps-modal .terminal-session-name-field input:focus{border-color:#a2b6d8}
+.delete-vps-error{margin:10px 0 0;color:#f19ba4;font-size:10px}
+.delete-vps-modal .terminal-create-actions{display:flex;gap:9px;margin-top:17px}
+.delete-vps-modal .terminal-create-actions>button{flex:1}
+.delete-vps-modal .terminal-info-close{margin:0}
+.delete-vps-submit{height:42px;display:flex;align-items:center;justify-content:center;gap:7px;border:0;border-radius:11px;background:#9d424d;color:#fff;font-size:11px;font-weight:700}
+.delete-vps-submit:disabled{opacity:.38;cursor:not-allowed}
+.delete-vps-modal button:disabled{cursor:not-allowed;opacity:.55}
+@media(prefers-reduced-motion:reduce){.delete-vps-modal{animation:none}}
