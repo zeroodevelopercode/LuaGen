@@ -6,9 +6,7 @@ import {
   ArrowUpRight, MoreHorizontal, RefreshCw, Gauge, Cloud, Check, LockKeyhole
 } from 'lucide-react'
 
-const initialServers = [
-  { id: 1, name: 'Production VPS', host: '103.•••.•••.21', region: 'Singapore', os: 'Ubuntu 24.04', status: 'Offline', cpu: 0, ram: '—', disk: '—' }
-]
+const initialServers = []
 const nav = [
   { id: 'servers', label: 'VPS', icon: Server },
   { id: 'overview', label: 'Info VPS', icon: Activity }
