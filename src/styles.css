@@ -466,3 +466,30 @@ button:focus:not(:focus-visible){outline:none}
 @keyframes terminalInfoPop{from{opacity:0;transform:translateY(12px) scale(.97);filter:blur(5px)}to{opacity:1;transform:translateY(0) scale(1);filter:blur(0)}}
 @media(max-width:620px){.terminal-info-modal{padding:19px 17px;border-radius:18px}.terminal-info-rows>div{padding:10px 1px}.terminal-info-trigger{width:38px;height:40px}}
 @media(prefers-reduced-motion:reduce){.terminal-edge-handle,.terminal-info-backdrop,.terminal-info-modal{animation:none}.terminal-info-trigger{transition:none}}
+
+/* Terminal UX refinement */
+.terminal-header-actions{flex-direction:row-reverse}
+.server-floating-header.terminal-header-reveal{touch-action:pan-y;will-change:transform}
+.terminal-edge-handle.side-left{left:0;right:auto}
+.terminal-edge-handle.side-right{right:0;left:auto}
+.terminal-edge-handle{top:50%;transform:translateY(-50%);height:90px;transition:transform .18s ease}
+.terminal-edge-handle span{height:52px}
+.live-terminal-wrap{overflow:hidden}
+.xterm-host{position:absolute;inset:0;box-sizing:border-box;width:100%;height:100%;padding:calc(76px + env(safe-area-inset-top,0px)) 16px calc(104px + env(safe-area-inset-bottom,0px));overflow:hidden;min-width:0}
+.xterm-host .xterm{height:100%;width:100%;min-width:0}
+.xterm-host .xterm-screen{max-width:100%;overflow:hidden}
+.xterm-host .xterm-viewport{overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior:contain}
+.xterm-host .xterm-scroll-area{overflow-x:hidden!important}
+.terminal-status-center{position:absolute;z-index:4;top:50%;left:0;right:0;transform:translateY(-50%);display:flex;justify-content:center;pointer-events:none}
+.terminal-status-text{font:700 12px Manrope,sans-serif;letter-spacing:2.2px;color:#d5a95f;text-shadow:0 2px 18px #0009}
+.terminal-status-text.connected{color:#62d49a}
+.terminal-status-text.disconnected,.terminal-status-text.error{color:#ef7883}
+.terminal-command-dock{position:absolute;z-index:8;left:16px;right:16px;display:flex;align-items:center;gap:8px;min-height:48px;padding:5px 6px 5px 15px;border:1px solid #3a4555;border-radius:15px;background:rgba(28,34,44,.96);box-shadow:0 12px 35px #0008;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);transition:bottom .16s ease,transform .2s ease}
+.terminal-command-dock.keyboard-closed{transform:translateY(50%)}
+.terminal-command-dock input{flex:1;min-width:0;height:36px;border:0;outline:0;background:transparent;color:#e5ebf5;font:12px ui-monospace,monospace}
+.terminal-command-dock input::placeholder{color:#8794a8}
+.terminal-command-dock button{width:36px;height:36px;display:grid;place-items:center;border:0;border-radius:10px;background:#e8edf5;color:#1c2430}
+.terminal-command-dock button:disabled{opacity:.35}
+.terminal-poweroff-button{width:100%;height:40px;margin-top:8px;border:1px solid #74434a;border-radius:11px;background:#3a2027;color:#ffb5bd;font-size:11px;font-weight:700}
+.terminal-info-modal{max-height:calc(100dvh - 36px);overflow-y:auto}
+@media(max-width:620px){.xterm-host{padding-left:12px;padding-right:12px;padding-bottom:calc(100px + env(safe-area-inset-bottom,0px))}.terminal-command-dock{left:12px;right:12px}}
