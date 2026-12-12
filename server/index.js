@@ -345,7 +345,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/api/auth/me') {
       return send(res, 200, { user: { id: user.id, email: user.email } })
     }
-    const metricsMatch = url.pathname.match(/^\\/api\\/servers\\/([0-9a-f-]+)\\/metrics$/i)
+    const metricsMatch = url.pathname.match(/^\/api\/servers\/([0-9a-f-]+)\/metrics$/i)
     if (req.method === 'GET' && metricsMatch) {
       const record = store.servers.find(item => item.id === metricsMatch[1] && item.userId === user.id)
       if (!record) return send(res, 404, { error: 'Server tidak ditemukan.' })
