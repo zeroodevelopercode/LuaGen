@@ -436,3 +436,33 @@ button:focus:not(:focus-visible){outline:none}
 .xterm-host .xterm-screen{padding:0}
 .xterm-host .xterm-helpers textarea{font-size:16px!important}
 @media(max-width:620px){.terminal-toolbar{left:8px;right:38px;gap:2px;padding:3px 4px}.terminal-connection-label{font-size:7px;letter-spacing:.35px}.terminal-toolbar button{width:27px;height:29px}.terminal-toolbar select{max-width:68px;font-size:8px}.xterm-host{padding-left:8px;padding-right:7px}}
+
+/* Terminal header controls, swipe-to-dismiss edge cue, and session info */
+.terminal-header-actions{display:flex;align-items:center;gap:3px}
+.terminal-info-trigger{width:40px;height:42px;display:grid;place-items:center;border:0;border-radius:50%;background:transparent;color:#dce6f7;cursor:pointer;transition:background .2s ease,transform .2s ease}
+.terminal-info-trigger:active{background:#303a4a;transform:scale(.92)}
+.terminal-edge-handle{position:fixed;z-index:1300;top:calc(env(safe-area-inset-top,0px) + 12px);bottom:auto;width:24px;height:74px;display:grid;place-items:center;touch-action:pan-y;cursor:ew-resize;animation:terminalEdgeIn .3s ease both}
+.terminal-edge-handle.side-right{right:0;left:auto}
+.terminal-edge-handle.side-left{left:0;right:auto}
+.terminal-edge-handle span{width:3px;height:42px;border-radius:8px;background:#f4f6fb;box-shadow:0 0 13px #fff8}
+.terminal-info-backdrop{position:fixed;inset:0;z-index:2200;display:grid;place-items:center;padding:22px;background:rgba(5,7,11,.46);backdrop-filter:blur(13px);-webkit-backdrop-filter:blur(13px);animation:terminalInfoFade .22s ease both}
+.terminal-info-modal{width:min(390px,100%);padding:21px;border:1px solid #3b4656;border-radius:20px;background:rgba(27,32,41,.96);box-shadow:0 28px 90px #000a;color:#eef2f8;animation:terminalInfoPop .28s cubic-bezier(.2,.8,.2,1) both}
+.terminal-info-heading{display:flex;align-items:center;justify-content:space-between}
+.terminal-info-symbol{width:38px;height:38px;display:grid;place-items:center;border-radius:12px;background:#303c50;color:#dce7f8}
+.terminal-info-heading>button{width:34px;height:34px;display:grid;place-items:center;border:0;border-radius:50%;background:#ffffff0b;color:#aeb9c9}
+.terminal-info-modal h2{margin:17px 0 5px;font:700 19px Manrope,sans-serif;letter-spacing:-.4px}
+.terminal-info-subtitle{margin:0;color:#929eaf;font-size:11px;line-height:1.55}
+.terminal-info-status{display:flex;align-items:center;gap:9px;margin:18px 0 12px;padding:11px 12px;border:1px solid #394454;border-radius:11px;background:#ffffff06;color:#dfe8f4;font-size:11px;font-weight:650}
+.terminal-info-status i{width:8px;height:8px;border-radius:50%;background:#d4a85e;box-shadow:0 0 0 4px #d4a85e20}
+.terminal-info-status i.connected{background:#61d49a;box-shadow:0 0 0 4px #61d49a20}
+.terminal-info-status i.error,.terminal-info-status i.disconnected{background:#ef7883;box-shadow:0 0 0 4px #ef788320}
+.terminal-info-rows{display:grid;gap:0}
+.terminal-info-rows>div{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:11px 1px;border-bottom:1px solid #ffffff10}
+.terminal-info-rows span{color:#8996a9;font-size:10px;flex:none}
+.terminal-info-rows strong{max-width:65%;color:#e4eaf3;font-size:10px;font-weight:600;text-align:right;overflow-wrap:anywhere}
+.terminal-info-close{width:100%;height:42px;margin-top:17px;border:0;border-radius:11px;background:#e8edf5;color:#1c222c;font-size:11px;font-weight:700}
+@keyframes terminalEdgeIn{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:translateY(0)}}
+@keyframes terminalInfoFade{from{opacity:0}to{opacity:1}}
+@keyframes terminalInfoPop{from{opacity:0;transform:translateY(12px) scale(.97);filter:blur(5px)}to{opacity:1;transform:translateY(0) scale(1);filter:blur(0)}}
+@media(max-width:620px){.terminal-info-modal{padding:19px 17px;border-radius:18px}.terminal-info-rows>div{padding:10px 1px}.terminal-info-trigger{width:38px;height:40px}}
+@media(prefers-reduced-motion:reduce){.terminal-edge-handle,.terminal-info-backdrop,.terminal-info-modal{animation:none}.terminal-info-trigger{transition:none}}
