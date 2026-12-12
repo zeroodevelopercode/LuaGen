@@ -98,7 +98,7 @@ function AddServer({ onAdd }) {
   </section>
 }
 
-function PageHeader({ title, icon: Icon, active, search, onSearchChange, toolsMenuOpen, toolsMenuClosing, onToggleTools, onNavigateTool, onBack, onInfo, onTerminalSwipe, onTerminalDrag, terminalReveal = false }) {
+function PageHeader({ title, icon: Icon, active, search, onSearchChange, toolsMenuOpen, toolsMenuClosing, onToggleTools, onNavigateTool, onBack, onInfo, onTerminalSwipe, onTerminalDrag, terminalDragX = 0, terminalDragging = false, terminalRevealSide = 'right', terminalReveal = false }) {
   const [shown, setShown] = useState(title)
   const [previous, setPrevious] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
@@ -115,7 +115,7 @@ function PageHeader({ title, icon: Icon, active, search, onSearchChange, toolsMe
   const isMonitoring = active === 'monitoring'
   const isTerminal = active === 'terminal'
   const touchStart = useRef(null)
-  return <header className={`server-floating-header${searchOpen && canSearch ? ' header-search-open' : ''}${terminalReveal ? ' terminal-header-reveal' : ''}`} onTouchStart={event => { if (isTerminal) { touchStart.current = { x: event.touches[0].clientX, y: event.touches[0].clientY }; onTerminalDrag?.('start', 0) } }} onTouchMove={event => { if (!isTerminal || !touchStart.current) return; const dx = event.touches[0].clientX - touchStart.current.x; const dy = event.touches[0].clientY - touchStart.current.y; if (Math.abs(dx) > Math.abs(dy) * 1.1) onTerminalDrag?.('move', dx) }} onTouchEnd={event => { if (!isTerminal || !touchStart.current) return; const dx = event.changedTouches[0].clientX - touchStart.current.x; const dy = event.changedTouches[0].clientY - touchStart.current.y; if (Math.abs(dx) > 58 && Math.abs(dx) > Math.abs(dy) * 1.15) onTerminalSwipe?.(dx > 0 ? 'right' : 'left'); onTerminalDrag?.('end', dx); touchStart.current = null }}>
+  return <header style={terminalReveal ? { transform: `translate3d(${terminalDragging ? terminalDragX : 0}px,0,0)`, transition: terminalDragging ? 'none' : undefined } : undefined} className={`server-floating-header${searchOpen && canSearch ? ' header-search-open' : ''}${terminalReveal ? ' terminal-header-reveal terminal-header-from-' + terminalRevealSide : ''}`} onTouchStart={event => { if (isTerminal) { touchStart.current = { x: event.touches[0].clientX, y: event.touches[0].clientY }; onTerminalDrag?.('start', 0) } }} onTouchMove={event => { if (!isTerminal || !touchStart.current) return; const dx = event.touches[0].clientX - touchStart.current.x; const dy = event.touches[0].clientY - touchStart.current.y; if (Math.abs(dx) > Math.abs(dy) * 1.1) onTerminalDrag?.('move', dx) }} onTouchEnd={event => { if (!isTerminal || !touchStart.current) return; const dx = event.changedTouches[0].clientX - touchStart.current.x; const dy = event.changedTouches[0].clientY - touchStart.current.y; if (Math.abs(dx) > 58 && Math.abs(dx) > Math.abs(dy) * 1.15) onTerminalSwipe?.(dx > 0 ? 'right' : 'left'); onTerminalDrag?.('end', dx); touchStart.current = null }}>
     <div className="server-header-default">
       <span className="server-header-icon"><Icon size={21} strokeWidth={2}/></span>
       <div className="server-header-title" aria-live="polite">
@@ -148,6 +148,7 @@ function LiveTerminal({ token, serverId, sessionId, themeName, fontSize, onTheme
   const fitRef = useRef(null)
   const [connection, setConnection] = useState('connecting')
   const [commandText, setCommandText] = useState('')
+  const [hasOutput, setHasOutput] = useState(false)
   const [keyboardInset, setKeyboardInset] = useState(0)
   const [keyboardVisible, setKeyboardVisible] = useState(false)
   useEffect(() => { onConnectionChange?.(connection) }, [connection, onConnectionChange])
@@ -182,7 +183,7 @@ function LiveTerminal({ token, serverId, sessionId, themeName, fontSize, onTheme
           let message
           try { message = JSON.parse(event.data) } catch { return }
           if (message.type === 'ready') { setConnection('connected'); terminal.write('\r\n\x1b[90mSSH session connected.\x1b[0m\r\n'); terminal.focus() }
-          else if (message.type === 'output') { const binary = atob(message.data); const bytes = Uint8Array.from(binary, char => char.charCodeAt(0)); terminal.write(new TextDecoder().decode(bytes)) }
+          else if (message.type === 'output') { setHasOutput(true); const binary = atob(message.data); const bytes = Uint8Array.from(binary, char => char.charCodeAt(0)); terminal.write(new TextDecoder().decode(bytes)) }
           else if (message.type === 'error') terminal.write('\r\n\x1b[31m' + String(message.message || 'SSH error') + '\x1b[0m\r\n')
         })
         socket.addEventListener('close', () => setConnection('disconnected'))
@@ -198,7 +199,7 @@ function LiveTerminal({ token, serverId, sessionId, themeName, fontSize, onTheme
   useEffect(() => { if (terminalRef.current) { terminalRef.current.options.fontSize = fontSize; terminalRef.current.options.theme = themes[themeName] || themes.midnight; fitRef.current?.fit() } }, [fontSize, themeName])
   const sendCommand = event => { event.preventDefault(); const value = commandText; if (!value.trim()) return; terminalRef.current?.input(value + '\r', true); setCommandText(''); terminalRef.current?.focus() }
   return <div className={'live-terminal-wrap theme-' + themeName}>
-    <div className="terminal-status-center"><span className={'terminal-status-text ' + connection}>{connection === 'connected' ? 'CONNECTED' : connection === 'connecting' ? 'CONNECTING' : connection === 'disconnected' ? 'CLOSED' : 'CONNECTION ERROR'}</span></div>
+    {(connection !== 'connected' || !hasOutput) && <div className="terminal-status-center"><span className={'terminal-status-text ' + connection}>{connection === 'connected' ? 'CONNECTED' : connection === 'connecting' ? 'CONNECTING' : connection === 'disconnected' ? 'CLOSED' : 'CONNECTION ERROR'}</span></div>}
     <div className="xterm-host" ref={hostRef} onClick={() => terminalRef.current?.focus()}/>
     <form className={'terminal-command-dock ' + (keyboardVisible ? 'keyboard-open' : 'keyboard-closed')} style={{bottom: keyboardVisible ? `calc(${keyboardInset}px + 10px)` : '50%'}} onSubmit={sendCommand}><input value={commandText} onChange={event => setCommandText(event.target.value)} placeholder="Ketik perintah..." autoComplete="off" autoCapitalize="off" spellCheck="false"/><button type="submit" disabled={!commandText.trim()} aria-label="Kirim perintah"><ArrowRight size={18}/></button></form>
   </div>
@@ -378,7 +379,7 @@ export default function App() {
 
   return <div className="app-shell">
     <main className="main-area">
-      {(active !== 'terminal' || !selectedTerminalSession || terminalHeaderVisible) && <PageHeader title={active === 'terminal' && selectedTerminalSession ? selectedTerminalSession.name : currentHeader.title} icon={Server} active={active} search={search} onSearchChange={setSearch} toolsMenuOpen={toolsMenuOpen} toolsMenuClosing={toolsMenuClosing} onToggleTools={toggleToolsMenu} onNavigateTool={navigateTo} onBack={active === 'terminal' ? closeTerminalSession : goBackFromMonitoring} onInfo={() => setTerminalInfoOpen(true)} onTerminalSwipe={hideTerminalHeader} onTerminalDrag={dragTerminalHeader} terminalReveal={active === 'terminal' && !!selectedTerminalSession && terminalSessionOpen && terminalHeaderVisible}/>}
+      {(active !== 'terminal' || !selectedTerminalSession || terminalHeaderVisible) && <PageHeader title={active === 'terminal' && terminalSessionOpen && selectedTerminalSession ? selectedTerminalSession.name : currentHeader.title} icon={Server} active={active === 'terminal' && !terminalSessionOpen ? 'terminal-list' : active} search={search} onSearchChange={setSearch} toolsMenuOpen={toolsMenuOpen} toolsMenuClosing={toolsMenuClosing} onToggleTools={toggleToolsMenu} onNavigateTool={navigateTo} onBack={active === 'terminal' ? closeTerminalSession : goBackFromMonitoring} onInfo={() => setTerminalInfoOpen(true)} onTerminalSwipe={hideTerminalHeader} onTerminalDrag={dragTerminalHeader} terminalDragX={terminalHeaderDragX} terminalDragging={terminalHeaderDragging} terminalRevealSide={terminalRevealSide} terminalReveal={active === 'terminal' && !!selectedTerminalSession && terminalSessionOpen && terminalHeaderVisible}/>}
       <div className="page-content page-transition" key={active}>
         {active === 'overview' && <>
           {current ? <>
