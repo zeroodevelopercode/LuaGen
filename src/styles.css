@@ -621,3 +621,31 @@ button:focus:not(:focus-visible){outline:none}
   font-size:11px;
   font-weight:700;
 }
+
+
+/* Live VPS resource cards and monitoring history */
+.metric-card{min-width:0;position:relative;overflow:hidden;padding:17px 16px 10px;border:1px solid #303947;border-radius:14px;background:#1d222b;color:#e9eef7}
+.metric-card-top{display:flex;align-items:center;gap:9px;color:#9ba8bb;font:600 10px Manrope,sans-serif}
+.metric-icon{width:30px;height:30px;display:grid;place-items:center;border-radius:9px;background:#303a49;color:#dce7f7}
+.metric-card-top>i{width:6px;height:6px;margin-left:auto;border-radius:50%;background:#62d49a;box-shadow:0 0 0 4px #62d49a18}
+.metric-card-value{margin-top:13px;color:#f1f4f9;font:700 25px Manrope,sans-serif;letter-spacing:-.8px;font-variant-numeric:tabular-nums}
+.metric-card-value small{margin-left:3px;color:#aab5c5;font:600 11px Manrope,sans-serif;letter-spacing:0}
+.metric-card-sub{min-height:15px;margin-top:4px;color:#8794a8;font-size:9px;line-height:1.5}
+.metric-sparkline{display:block;width:100%;height:52px;margin-top:5px;overflow:visible}
+.metric-sparkline path{fill:none;stroke:#8eacd8;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.monitoring-page{display:grid;gap:16px;padding-bottom:30px}
+.monitoring-server{display:flex;align-items:center;justify-content:space-between;padding:15px 17px;border:1px solid #303947;border-radius:13px;background:#1d222b}
+.monitoring-server>div{display:grid;gap:5px}
+.monitoring-server strong{font:650 13px Manrope,sans-serif;color:#edf2fa}
+.monitoring-server small{font:700 8px Manrope,sans-serif;letter-spacing:1.1px;color:#8492a7}
+.monitoring-chart-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.monitoring-chart-grid .metric-card{padding:19px 18px 12px}
+.monitoring-chart-grid .metric-card-value{font-size:29px}
+.monitoring-chart-grid .metric-sparkline{height:90px;margin-top:10px}
+.monitoring-footnote{padding:4px 2px;color:#7f8da1;font-size:10px;line-height:1.6}
+@media(max-width:620px){.monitoring-chart-grid{grid-template-columns:1fr;gap:10px}.monitoring-chart-grid .metric-card{padding:15px 15px 8px}.monitoring-chart-grid .metric-sparkline{height:68px}.metric-card{padding:14px 12px 8px}.metric-card-value{font-size:22px}}
+/* Keep xterm output below the fixed terminal header without clipping its first rows */
+.xterm-host{padding-top:calc(86px + env(safe-area-inset-top,0px))!important;padding-bottom:14px!important}
+.xterm-host .xterm{margin-top:0!important;height:100%!important;min-height:0!important}
+@media(max-width:620px){.xterm-host{padding-top:calc(84px + env(safe-area-inset-top,0px))!important}.xterm-host .xterm{margin-top:0!important;height:100%!important}}
+.terminal-list-heading .eyebrow,.terminal-list-heading h1{display:none!important}
