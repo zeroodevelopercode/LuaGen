@@ -1,0 +1,6 @@
+{
+  "appId": "dev.vpsplacer.app",
+  "appName": "VPS Placer",
+  "webDir": "dist",
+  "bundledWebRuntime": false
+}
