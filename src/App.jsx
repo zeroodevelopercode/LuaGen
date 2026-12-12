@@ -18,8 +18,7 @@ const nav = [
 ]
 
 function AddServer({ onClose, onAdd }) {
-  const [form, setForm] = useState({ name: '', host: '', port: '22', username: 'root', auth: 'password', secret: '' })
-  const [showSecret, setShowSecret] = useState(false)
+  const [form, setForm] = useState({ name: '', host: '', port: '22', username: 'root', auth: 'password' })
   const update = (key, value) => setForm(current => ({ ...current, [key]: value }))
   const submit = e => {
     e.preventDefault()
@@ -31,9 +30,8 @@ function AddServer({ onClose, onAdd }) {
       <label>Server name<input required placeholder="e.g. Production VPS" value={form.name} onChange={e => update('name', e.target.value)}/></label>
       <div className="field-row"><label>IP address / Host<input required placeholder="203.0.113.10" value={form.host} onChange={e => update('host', e.target.value)}/></label><label className="port-field">Port<input required type="number" min="1" max="65535" value={form.port} onChange={e => update('port', e.target.value)}/></label></div>
       <label>SSH username<input required placeholder="root" value={form.username} onChange={e => update('username', e.target.value)}/></label>
-      <label>Authentication method<select value={form.auth} onChange={e => update('auth', e.target.value)}><option value="password">Password</option><option value="key">Private key</option></select></label>
-      <label>{form.auth === 'key' ? 'Private key' : 'Password'}<div className="secret-wrap"><input required type={showSecret ? 'text' : 'password'} placeholder={form.auth === 'key' ? 'Paste private key' : 'Enter SSH password'} value={form.secret} onChange={e => update('secret', e.target.value)}/><button type="button" className="text-btn" onClick={() => setShowSecret(v => !v)}>{showSecret ? 'Hide' : 'Show'}</button></div></label>
-      <div className="security-note"><LockKeyhole size={16}/><span>Connection is not activated yet. This first version only saves the interface profile locally. SSH credential handling will be added in the secured backend.</span></div>
+      <label>Preferred authentication<select value={form.auth} onChange={e => update('auth', e.target.value)}><option value="password">Password</option><option value="key">SSH private key</option></select></label>
+      <div className="security-note"><LockKeyhole size={16}/><span>Credentials are intentionally not collected in this preview. The secure SSH backend must be ready before passwords or private keys can be entered.</span></div>
       <div className="modal-actions"><button type="button" className="btn secondary" onClick={onClose}>Cancel</button><button className="btn primary" type="submit">Save server <ChevronRight size={16}/></button></div>
     </form>
   </div>
