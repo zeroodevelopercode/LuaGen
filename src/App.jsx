@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   Activity, Bell, ChevronDown, ChevronRight, CircleHelp, Command, Cpu,
   Database, FileText, Folder, HardDrive, LayoutDashboard, Menu, Plus,
@@ -33,6 +33,26 @@ function AddServer({ onClose, onAdd }) {
   </section>
 }
 
+function PageHeader({ title, icon: Icon }) {
+  const [shown, setShown] = useState(title)
+  const [previous, setPrevious] = useState('')
+  useEffect(() => {
+    if (title === shown) return
+    setPrevious(shown)
+    setShown(title)
+    const timer = window.setTimeout(() => setPrevious(''), 340)
+    return () => window.clearTimeout(timer)
+  }, [title, shown])
+  return <header className="server-floating-header">
+    <span className="server-header-icon"><Icon size={21} strokeWidth={2}/></span>
+    <div className="server-header-title" aria-live="polite">
+      {previous && <span key={previous + '-out'} className="header-title-out">{previous}</span>}
+      <span key={shown + '-in'} className="header-title-in">{shown}</span>
+    </div>
+    <span className="server-header-right" aria-hidden="true"/>
+  </header>
+}
+
 function Stat({ icon: Icon, label, value, sub, progress }) {
   return <div className="stat-card"><div className="stat-top"><span className="stat-icon"><Icon size={18}/></span><span className="stat-label">{label}</span><MoreHorizontal size={17} className="muted"/></div><div className="stat-value">{value}</div><div className="stat-sub">{sub}</div><div className="progress"><span style={{ width: progress + '%' }}/></div></div>
 }
@@ -47,12 +67,24 @@ export default function App() {
   const current = servers.find(s => s.id === selected) || servers[0]
   const filtered = useMemo(() => servers.filter(s => s.name.toLowerCase().includes(search.toLowerCase()) || s.host.toLowerCase().includes(search.toLowerCase())), [servers, search])
   const addServer = server => { setServers(list => [...list, server]); setSelected(server.id); setActive('overview') }
-  const pageTitle = nav.find(n => n.id === active)?.label || 'Overview'
+  const headerMeta = {
+    servers: { title: 'Server', icon: Server },
+    add: { title: 'Add VPS', icon: Plus },
+    overview: { title: 'Info VPS', icon: Activity },
+    terminal: { title: 'Terminal', icon: Terminal },
+    files: { title: 'File Manager', icon: Folder },
+    monitoring: { title: 'Monitoring', icon: Activity },
+    notifications: { title: 'Notifications', icon: Bell },
+    settings: { title: 'Settings', icon: Settings },
+    help: { title: 'Quick Start', icon: CircleHelp }
+  }
+  const currentHeader = headerMeta[active] || headerMeta.servers
   const changeMainPage = next => setActive(next)
   const isEmpty = servers.length === 0
 
   return <div className="app-shell">
     <main className="main-area">
+      <PageHeader title={currentHeader.title} icon={currentHeader.icon}/>
       <div className="page-content">
         {active === 'overview' && <>
           <div className="page-heading"><div><span className="eyebrow">SERVER DETAILS</span><h1>{current?.name || 'Info VPS'}</h1><p>{current ? `${current.host} · SSH port ${current.port || '22'}` : 'Pilih server dari daftar VPS.'}</p></div><button className="btn secondary" onClick={() => setActive('servers')}><Server size={16}/> Daftar VPS</button></div>
