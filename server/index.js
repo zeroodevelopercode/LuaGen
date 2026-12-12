@@ -277,7 +277,7 @@ const server = http.createServer(async (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', origin)
     res.setHeader('Vary', 'Origin')
   }
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS')
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS')
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization')
   res.setHeader('X-Content-Type-Options', 'nosniff')
   res.setHeader('X-Frame-Options', 'DENY')
@@ -384,6 +384,33 @@ const server = http.createServer(async (req, res) => {
     if (!match) return send(res, 404, { error: 'Endpoint not found' })
     const record = store.servers.find(item => item.id === match[1] && item.userId === user.id)
     if (!record) return send(res, 404, { error: 'Server tidak ditemukan.' })
+    if (req.method === 'PATCH' && !match[2]) {
+      const body = await readBody(req)
+      const name = String(body.name ?? record.name).trim()
+      const host = String(body.host ?? record.host).trim()
+      const username = String(body.username ?? record.username).trim()
+      const portNumber = Number(body.port ?? record.port)
+      const password = body.password === undefined ? '' : String(body.password)
+      if (!name || name.length > 80) return send(res, 400, { error: 'Nama server wajib diisi (maksimal 80 karakter).' })
+      if (!host || host.length > 253 || !username || username.length > 80) return send(res, 400, { error: 'Host atau username tidak valid.' })
+      if (password.length > 4096) return send(res, 400, { error: 'Password SSH maksimal 4096 karakter.' })
+      if (!Number.isInteger(portNumber) || portNumber < 1 || portNumber > 65535) return send(res, 400, { error: 'Port tidak valid.' })
+      await resolvePublicHost(host)
+      const endpointChanged = host !== record.host || portNumber !== record.port
+      const credentialsChanged = username !== record.username || Boolean(password)
+      record.name = name
+      record.host = host
+      record.port = portNumber
+      record.username = username
+      if (password) record.secret = encryptSecret(password)
+      if (endpointChanged) {
+        record.hostKeyFingerprint = null
+        record.pendingFingerprint = null
+      }
+      if (endpointChanged || credentialsChanged) record.status = 'Not connected'
+      await saveStore()
+      return send(res, 200, { server: publicServer(record) })
+    }
     if (req.method === 'DELETE' && !match[2]) {
       store.servers = store.servers.filter(item => item.id !== record.id)
       await saveStore()
