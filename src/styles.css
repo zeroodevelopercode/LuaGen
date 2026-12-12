@@ -173,3 +173,28 @@ button:focus:not(:focus-visible){outline:none}
  .server-page-action{margin:0 0 15px}
 }
 @media(prefers-reduced-motion:reduce){.page-transition{animation:none}}
+
+
+/* Header search expands in-place only on the Server page */
+.server-floating-header{overflow:hidden}
+.server-header-default,.server-header-search{grid-row:1;grid-column:1;display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:0;width:100%;min-width:0}
+.server-header-default{transition:transform .34s cubic-bezier(.22,.8,.22,1),opacity .22s ease}
+.header-search-trigger{width:42px;height:42px;border:0;border-radius:50%;display:grid;place-items:center;background:transparent;color:#dce6f7;cursor:pointer;animation:headerSearchRise .36s cubic-bezier(.2,.75,.25,1) both}
+.header-search-trigger:active,.header-search-close:active{background:#3a4351}
+.server-header-search{grid-template-columns:44px minmax(0,1fr) 44px;opacity:0;pointer-events:none;transform:translateY(115%);transition:transform .34s cubic-bezier(.22,.8,.22,1),opacity .24s ease}
+.header-search-icon{width:42px;height:42px;display:grid;place-items:center;color:#dce6f7}
+.server-header-search input{width:100%;min-width:0;height:42px;padding:0 8px;border:0!important;outline:none!important;box-shadow:none!important;background:transparent!important;color:#eef1f7!important;font:500 13px Manrope,sans-serif!important}
+.server-header-search input::placeholder{color:#8792a5}
+.header-search-close{width:42px;height:42px;border:0;border-radius:50%;display:grid;place-items:center;background:transparent;color:#c7cfdd;cursor:pointer}
+.header-search-open .server-header-default{opacity:0;pointer-events:none;transform:translateY(-115%)}
+.header-search-open .server-header-search{opacity:1;pointer-events:auto;transform:translateY(0)}
+@keyframes headerSearchRise{from{opacity:0;transform:translateY(115%)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:620px){
+ .server-floating-header{overflow:hidden}
+ .server-header-default,.server-header-search{grid-template-columns:42px minmax(0,1fr) 42px}
+ .header-search-trigger,.header-search-close,.header-search-icon{width:40px;height:40px}
+ .server-header-search input{height:40px;font-size:12px!important}
+}
+@media(prefers-reduced-motion:reduce){
+ .server-header-default,.server-header-search,.header-search-trigger{transition:none;animation:none}
+}
