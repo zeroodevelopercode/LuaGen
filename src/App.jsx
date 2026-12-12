@@ -203,7 +203,7 @@ function LiveTerminal({ token, serverId, sessionId, themeName, fontSize, onTheme
   }, [token, serverId, sessionId])
   useEffect(() => { if (terminalRef.current) { terminalRef.current.options.fontSize = fontSize; terminalRef.current.options.theme = themes[themeName] || themes.midnight; fitRef.current?.fit() } }, [fontSize, themeName])
   return <div className={'live-terminal-wrap theme-' + themeName}>
-    {(connection !== 'connected' || !hasOutput) && <div className="terminal-status-center"><span className={'terminal-status-text ' + connection}>{connection === 'connected' ? 'CONNECTED' : connection === 'connecting' ? 'CONNECTING' : connection === 'disconnected' ? 'CLOSED' : 'CONNECTION ERROR'}</span></div>}
+    {!hasOutput && <div className="terminal-status-center"><span className={'terminal-status-text ' + connection}>{connection === 'connected' ? 'CONNECTED' : connection === 'connecting' ? 'CONNECTING' : connection === 'disconnected' ? 'CLOSED' : 'CONNECTION ERROR'}</span></div>}
     <div className="xterm-host" ref={hostRef} onClick={() => { terminalRef.current?.focus(); terminalRef.current?.scrollToBottom(); requestAnimationFrame(() => { try { fitRef.current?.fit(); terminalRef.current?.scrollToBottom() } catch {} }) }}/>
   </div>
 }
