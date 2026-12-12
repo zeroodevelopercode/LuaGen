@@ -6,7 +6,7 @@ import {
   Check, AlertCircle, Mail
 } from 'lucide-react'
 
-const API_URL = 'https://vps-placer-api-production.up.railway.app'
+const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
 const nav = [
   { id: 'servers', label: 'VPS', icon: Server },
   { id: 'overview', label: 'Info VPS', icon: Activity }

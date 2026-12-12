@@ -348,4 +348,4 @@ const server = http.createServer(async (req, res) => {
 })
 
 await loadStore()
-server.listen(port, '0.0.0.0', () => console.log(`VPS Placer API listening on ${port}; loaded ${store.servers.length} server profiles`))
+server.listen(port, '127.0.0.1', () => console.log(`VPS Placer API listening on ${port}; loaded ${store.servers.length} server profiles`))
