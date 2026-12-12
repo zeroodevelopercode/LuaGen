@@ -41,7 +41,7 @@ function AuthScreen({ onAuthenticated }) {
       const data = await apiRequest('/api/auth/' + (mode === 'register' ? 'register' : 'login'), {
         method: 'POST', body: JSON.stringify({ email, password })
       })
-      onAuthenticated(data)
+      await onAuthenticated(data)
     } catch (err) {
       setError(err.message)
     } finally {
