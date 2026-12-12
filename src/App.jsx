@@ -157,6 +157,7 @@ export default function App() {
   const terminalDragStart = useRef(null)
   const menuTimer = useRef(null)
   const previousPage = useRef('overview')
+  const current = servers.find(server => server.id === selected) || servers[0]
 
   const navigateTo = target => {
     if (target !== active) previousPage.current = active
@@ -282,7 +283,6 @@ export default function App() {
     } catch (error) { setNotice(error.message) } finally { setBusy(false) }
   }
 
-  const current = servers.find(server => server.id === selected) || servers[0]
   const filtered = useMemo(() => servers.filter(server => server.name.toLowerCase().includes(search.toLowerCase()) || server.host.toLowerCase().includes(search.toLowerCase())), [servers, search])
   const headerMeta = {
     servers: { title: 'Server' }, add: { title: 'Add VPS' }, overview: { title: 'Info VPS' },
