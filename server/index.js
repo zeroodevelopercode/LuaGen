@@ -160,7 +160,12 @@ async function connectSsh(record) {
       readyTimeout: 12000,
       hostVerifier: key => {
         fingerprint = createHash('sha256').update(key).digest('base64')
-        if (!record.hostKeyFingerprint) return true
+        if (!record.hostKeyFingerprint) {
+          // Fingerprint discovery must not depend on successful password authentication.
+          // Return it as soon as the SSH server proves its host key during key exchange.
+          setImmediate(() => finish(null, { fingerprint }))
+          return true
+        }
         const known = Buffer.from(record.hostKeyFingerprint)
         const current = Buffer.from(fingerprint)
         return known.length === current.length && timingSafeEqual(known, current)
