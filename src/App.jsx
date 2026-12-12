@@ -6,7 +6,7 @@ import {
   Activity, Bell, ChevronRight, CircleHelp, Cpu, Database, Folder, HardDrive,
   Plus, Power, Search, Server, Settings, ShieldCheck, Terminal, Wifi, X,
   MoreHorizontal, Gauge, Cloud, LockKeyhole, Eye, EyeOff, LogOut, LoaderCircle,
-  Check, AlertCircle, Mail, ArrowRight, Info
+  Check, AlertCircle, Mail, ArrowRight, ChevronLeft, Info, Trash2
 } from 'lucide-react'
 
 const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
@@ -122,7 +122,7 @@ function PageHeader({ title, icon: Icon, active, search, onSearchChange, toolsMe
         {previous && <span key={previous + '-out'} className="header-title-out">{previous}</span>}
         <span key={shown + '-in'} className="header-title-in">{shown}</span>
       </div>
-      {canSearch ? <button className="header-search-trigger" type="button" aria-label="Cari server" onClick={() => setSearchOpen(true)}><Search size={20}/></button> : canShowTools ? <button className={toolsMenuOpen ? 'header-tools-trigger is-open' : 'header-tools-trigger'} type="button" aria-label="Buka menu fitur VPS" aria-expanded={toolsMenuOpen} onClick={onToggleTools}><span/><span/><span/></button> : (isMonitoring || isTerminal) ? <div className="terminal-header-actions">{isTerminal && <button className="terminal-info-trigger" type="button" aria-label="Info sesi" onClick={onInfo}><Info size={19}/></button>}<button className="monitoring-back" type="button" aria-label="Kembali" onClick={onBack}><ArrowRight size={21}/></button></div> : <span className="server-header-right" aria-hidden="true"/>}
+      {canSearch ? <button className="header-search-trigger" type="button" aria-label="Cari server" onClick={() => setSearchOpen(true)}><Search size={20}/></button> : canShowTools ? <button className={toolsMenuOpen ? 'header-tools-trigger is-open' : 'header-tools-trigger'} type="button" aria-label="Buka menu fitur VPS" aria-expanded={toolsMenuOpen} onClick={onToggleTools}><span/><span/><span/></button> : (isMonitoring || isTerminal) ? <div className="terminal-header-actions">{isTerminal && <button className="terminal-info-trigger" type="button" aria-label="Info sesi" onClick={onInfo}><Info size={19}/></button>}<button className="monitoring-back" type="button" aria-label="Kembali" onClick={onBack}><ChevronLeft size={21}/></button></div> : <span className="server-header-right" aria-hidden="true"/>}
     </div>
     {canSearch && <div className="server-header-search">
       <span className="header-search-icon"><Search size={20}/></span>
@@ -187,7 +187,7 @@ function LiveTerminal({ token, serverId, sessionId, themeName, fontSize, onTheme
         socket.addEventListener('message', event => {
           let message
           try { message = JSON.parse(event.data) } catch { return }
-          if (message.type === 'ready') { setConnection('connected'); terminal.write('\r\n\x1b[90mSSH session connected.\x1b[0m\r\n'); terminal.focus() }
+          if (message.type === 'ready') { setConnection('connected'); terminal.focus() }
           else if (message.type === 'output') { setHasOutput(true); const binary = atob(message.data); const bytes = Uint8Array.from(binary, char => char.charCodeAt(0)); terminal.write(new TextDecoder().decode(bytes)) }
           else if (message.type === 'error') terminal.write('\r\n\x1b[31m' + String(message.message || 'SSH error') + '\x1b[0m\r\n')
         })
@@ -228,6 +228,8 @@ export default function App() {
   const [terminalEdgeSide, setTerminalEdgeSide] = useState('right')
   const [terminalConnection, setTerminalConnection] = useState('connecting')
   const [terminalInfoOpen, setTerminalInfoOpen] = useState(false)
+  const [addSessionOpen, setAddSessionOpen] = useState(false)
+  const [newSessionName, setNewSessionName] = useState('')
   const [terminalSessionOpen, setTerminalSessionOpen] = useState(false)
   const [terminalHeaderDragX, setTerminalHeaderDragX] = useState(0)
   const [terminalHeaderDragging, setTerminalHeaderDragging] = useState(false)
@@ -259,14 +261,32 @@ export default function App() {
   const sessionsForServer = current ? (terminalSessions[current.id] || []) : []
   const createTerminalSession = () => {
     if (!current) { setNotice('Pilih server VPS terlebih dahulu.'); return }
-    const session = { id: 'session-' + Date.now(), name: 'Session ' + (sessionsForServer.length + 1), status: 'Session kosong', command: '', createdAt: Date.now() }
+    const name = newSessionName.trim()
+    if (!name) return
+    const session = { id: 'session-' + Date.now(), name, status: 'Session kosong', command: '', createdAt: Date.now() }
     setTerminalSessions(all => {
       const updated = { ...all, [current.id]: [...(all[current.id] || []), session] }
       localStorage.setItem('vps_placer_terminal_sessions', JSON.stringify(updated))
       return updated
     })
+    setNewSessionName('')
+    setAddSessionOpen(false)
   }
-  const openTerminalSession = id => { setActiveTerminalSession(id); setTerminalSessionOpen(true); setTerminalHeaderVisible(false); setTerminalInfoOpen(false) }
+  const openCreateSession = () => { setNewSessionName(''); setAddSessionOpen(true) }
+  const removeTerminalSession = () => {
+    if (!current || !selectedTerminalSession) return
+    setTerminalSessions(all => {
+      const updated = { ...all, [current.id]: (all[current.id] || []).filter(session => session.id !== selectedTerminalSession.id) }
+      localStorage.setItem('vps_placer_terminal_sessions', JSON.stringify(updated))
+      return updated
+    })
+    setTerminalInfoOpen(false)
+    setTerminalSessionOpen(false)
+    setActiveTerminalSession('')
+    setTerminalHeaderVisible(true)
+    setTerminalConnection('disconnected')
+  }
+  const openTerminalSession = id => { setActiveTerminalSession(id); setTerminalSessionOpen(true); setTerminalHeaderVisible(true); setTerminalInfoOpen(false) }
   const hideTerminalHeader = side => { setTerminalEdgeSide(side); setTerminalRevealSide(side); setTerminalHeaderDragX(0); setTerminalHeaderDragging(false); setTerminalHeaderVisible(false) }
   const dragTerminalHeader = (phase, delta) => { if (phase === 'start') setTerminalHeaderDragging(true); else if (phase === 'move') setTerminalHeaderDragX(Math.max(-window.innerWidth, Math.min(window.innerWidth, delta))); else { setTerminalHeaderDragging(false); setTerminalHeaderDragX(0); if (Math.abs(delta) > 58) hideTerminalHeader(delta < 0 ? 'left' : 'right') } }
   const changeTerminalTheme = value => { setTerminalTheme(value); localStorage.setItem('vps_placer_terminal_theme', value) }
@@ -405,7 +425,7 @@ export default function App() {
           {(!selectedTerminalSession || !terminalSessionOpen) ? <>
             <div className="terminal-list-heading"><div><span className="eyebrow">SSH WORKSPACE</span><h1>Terminal</h1><p>{current?.name || 'Pilih VPS'} · {sessionsForServer.length} sesi</p></div></div>
             {current ? <div className="terminal-session-list">{sessionsForServer.length ? sessionsForServer.map(session => <button className="terminal-session-item" key={session.id} onClick={() => openTerminalSession(session.id)}><span className="terminal-session-icon"><Terminal size={19}/></span><span className="terminal-session-copy"><strong>{session.name}</strong><small>{session.status}{session.command ? ' · ' + session.command : ''}</small></span><ChevronRight size={18}/></button>) : <div className="terminal-session-empty"><Terminal size={25}/><strong>Belum ada sesi terminal</strong><span>Tekan + untuk membuat sesi baru.</span></div>}</div> : <div className="terminal-session-empty"><Server size={25}/><strong>Belum ada VPS dipilih</strong><button className="btn secondary" onClick={() => navigateTo('servers')}>Pilih server</button></div>}
-            {current && <button className="terminal-create-session" aria-label="Buat sesi terminal" onClick={createTerminalSession}><Plus size={25}/></button>}
+            {current && <button className="terminal-create-session" aria-label="Buat sesi terminal" onClick={openCreateSession}><Plus size={25}/></button>}
           </> : <div className="terminal-session-view" style={!terminalSessionOpen ? {position:'fixed',left:'-200vw',top:0,width:'100vw',height:'100dvh',visibility:'hidden',pointerEvents:'none'} : {}}><LiveTerminal token={token} serverId={current?.id} sessionId={selectedTerminalSession.id} themeName={terminalTheme} fontSize={terminalFontSize} onThemeChange={changeTerminalTheme} onFontChange={changeTerminalFont} onConnectionChange={setTerminalConnection}/></div>}
           {selectedTerminalSession && terminalSessionOpen && !terminalHeaderVisible && <div className={'terminal-edge-handle side-' + terminalEdgeSide} role="button" tabIndex={0} aria-label="Tampilkan header" onClick={revealTerminalHeader} onTouchStart={event => {terminalDragStart.current = event.touches[0].clientX}} onTouchEnd={event => {const delta = event.changedTouches[0].clientX - (terminalDragStart.current ?? event.changedTouches[0].clientX); if ((terminalEdgeSide === 'right' && delta < -24) || (terminalEdgeSide === 'left' && delta > 24)) revealTerminalHeader(); terminalDragStart.current = null}} onKeyDown={event => {if(event.key === 'Enter' || event.key === ' ') revealTerminalHeader()}}><span/></div>}
         </section>}
@@ -435,7 +455,8 @@ export default function App() {
       <h2 id="terminal-info-title">Info session</h2><p className="terminal-info-subtitle">Detail sesi terminal dan koneksi SSH saat ini.</p>
       <div className="terminal-info-status"><i className={terminalConnection}/><span>{terminalConnection === 'connected' ? 'SSH Connected' : terminalConnection === 'connecting' ? 'Menghubungkan...' : terminalConnection === 'disconnected' ? 'Terputus' : 'Connection error'}</span></div>
       <div className="terminal-info-rows"><div><span>Nama sesi</span><strong>{selectedTerminalSession.name}</strong></div><div><span>Server</span><strong>{current?.name || 'VPS'}</strong></div><div><span>Alamat</span><strong>{current ? current.host + ':' + (current.port || 22) : '—'}</strong></div><div><span>SSH username</span><strong>{current?.username || 'root'}</strong></div><div><span>Host key</span><strong>{current?.hostKeyTrusted ? 'Terverifikasi' : 'Belum diverifikasi'}</strong></div><div><span>Dibuat</span><strong>{selectedTerminalSession.createdAt ? new Date(selectedTerminalSession.createdAt).toLocaleString('id-ID') : '—'}</strong></div></div>
-      <button className="terminal-info-close" type="button" onClick={() => setTerminalInfoOpen(false)}>Tutup</button><button className="terminal-poweroff-button" type="button" onClick={powerOffTerminalSession}>Power off session</button></section></div>}
+      <button className="terminal-info-close" type="button" onClick={() => setTerminalInfoOpen(false)}>Tutup</button><button className="terminal-remove-session" type="button" onClick={removeTerminalSession}><Trash2 size={15}/> Remove session</button><button className="terminal-poweroff-button" type="button" onClick={powerOffTerminalSession}>Power off session</button></section></div>}
+    {addSessionOpen && <div className="terminal-info-backdrop" role="presentation" onClick={() => setAddSessionOpen(false)}><form className="terminal-info-modal terminal-create-modal" role="dialog" aria-modal="true" aria-labelledby="terminal-create-title" onSubmit={event => {event.preventDefault();createTerminalSession()}} onClick={event => event.stopPropagation()}><div className="terminal-info-heading"><span className="terminal-info-symbol"><Terminal size={19}/></span><button type="button" aria-label="Tutup" onClick={() => setAddSessionOpen(false)}><X size={18}/></button></div><h2 id="terminal-create-title">Buat session</h2><p className="terminal-info-subtitle">Masukkan nama untuk pekerjaan yang akan dijalankan.</p><label className="terminal-session-name-field">Nama session<input autoFocus required maxLength={60} placeholder="Contoh: Setup server" value={newSessionName} onChange={event => setNewSessionName(event.target.value)}/></label><div className="terminal-create-actions"><button className="terminal-info-close" type="button" onClick={() => setAddSessionOpen(false)}>Batal</button><button className="terminal-create-submit" type="submit"><Plus size={15}/> Buat session</button></div></form></div>}
     {notice && <div className="alert-backdrop" role="presentation" onClick={() => {setNotice('');setFingerprint('')}}><section className="alert-card" role="dialog" aria-modal="true" onClick={event => event.stopPropagation()}><div className={fingerprint ? 'alert-symbol warning' : /berhasil|disimpan|terverifikasi/i.test(notice) ? 'alert-symbol success' : 'alert-symbol error'}>{fingerprint ? <ShieldCheck size={25}/> : /berhasil|disimpan|terverifikasi/i.test(notice) ? <Check size={25}/> : <AlertCircle size={25}/>}</div><p>{notice}</p>{fingerprint && <div className="alert-fingerprint"><code>{fingerprint}</code><small>Cocokkan fingerprint ini dengan informasi dari penyedia VPS sebelum menyetujui.</small><button className="btn primary" disabled={busy} onClick={trustHost}><Check size={15}/> Verifikasi host key</button></div>}</section></div>}
   </div>
 }
