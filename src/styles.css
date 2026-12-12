@@ -69,3 +69,29 @@ button:focus:not(:focus-visible){outline:none}
  .main-area{padding-bottom:120px}
 }
 @media(prefers-reduced-motion:reduce){.nav-active-indicator{transition:none}}
+
+
+/* Stable page layout: no zoom-like transform or sliding dock */
+.page-content{transform:none!important;animation:none!important;zoom:1!important}
+.app-shell,.main-area{transform:none!important;zoom:1!important}
+.bottom-bubble-nav{touch-action:manipulation;transform:translateX(-50%)!important}
+.nav-active-indicator{display:none!important}
+.bottom-bubble-nav .bubble-nav-item.active{background:#c5d2e9!important;color:#1b2739!important;box-shadow:0 3px 12px #0004!important}
+.bottom-bubble-nav .bubble-add-item{background:transparent!important;color:#9ba5b6!important}
+.bottom-bubble-nav .bubble-add-item:active{background:#303a4a!important;color:#d1dcef!important}
+.add-server-page{width:100%}
+.add-server-form{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:18px 16px;padding:0;margin:0;background:transparent;border:0;border-radius:0;box-shadow:none}
+.add-server-form>label,.add-server-form .field-row{min-width:0}
+.add-server-form label{display:grid;gap:8px;font-size:11px;color:#c3c8d2}
+.add-server-form input,.add-server-form select{width:100%;min-height:46px;background:#191b20;border:1px solid #363b45;border-radius:9px;color:#e8eaf0;padding:12px 13px;font-size:12px;min-width:0}
+.add-server-form .field-row{display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:12px}
+.add-server-form .security-note{grid-column:1/-1;max-width:none}
+.add-server-actions{grid-column:1/-1;display:flex;justify-content:flex-end;padding-top:5px;border-top:1px solid var(--line)}
+.add-server-actions .btn{min-width:150px;min-height:44px}
+@media(max-width:620px){
+ .bottom-bubble-nav{bottom:calc(16px + env(safe-area-inset-bottom,0px))!important}
+ .add-server-form{grid-template-columns:1fr;gap:16px}
+ .add-server-form .field-row{grid-template-columns:minmax(0,1fr) 92px}
+ .add-server-actions .btn{width:100%}
+ .page-content{width:100%;max-width:100%;overflow-x:clip}
+}
