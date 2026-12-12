@@ -95,7 +95,7 @@ function AddServer({ onAdd }) {
   </section>
 }
 
-function PageHeader({ title, icon: Icon, active, search, onSearchChange, toolsMenuOpen, toolsMenuClosing, onToggleTools, onNavigateTool, onBack }) {
+function PageHeader({ title, icon: Icon, active, search, onSearchChange, toolsMenuOpen, toolsMenuClosing, onToggleTools, onNavigateTool, onBack, terminalReveal = false }) {
   const [shown, setShown] = useState(title)
   const [previous, setPrevious] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
@@ -111,7 +111,7 @@ function PageHeader({ title, icon: Icon, active, search, onSearchChange, toolsMe
   const canShowTools = active === 'overview'
   const isMonitoring = active === 'monitoring'
   const isTerminal = active === 'terminal'
-  return <header className={searchOpen && canSearch ? 'server-floating-header header-search-open' : 'server-floating-header'}>
+  return <header className={`server-floating-header${searchOpen && canSearch ? ' header-search-open' : ''}${terminalReveal ? ' terminal-header-reveal' : ''}`}>
     <div className="server-header-default">
       <span className="server-header-icon"><Icon size={21} strokeWidth={2}/></span>
       <div className="server-header-title" aria-live="polite">
@@ -297,7 +297,7 @@ export default function App() {
 
   return <div className="app-shell">
     <main className="main-area">
-      {(active !== 'terminal' || !selectedTerminalSession || terminalHeaderVisible) && <PageHeader title={active === 'terminal' && selectedTerminalSession ? selectedTerminalSession.name : currentHeader.title} icon={Server} active={active} search={search} onSearchChange={setSearch} toolsMenuOpen={toolsMenuOpen} toolsMenuClosing={toolsMenuClosing} onToggleTools={toggleToolsMenu} onNavigateTool={navigateTo} onBack={active === 'terminal' ? closeTerminalSession : goBackFromMonitoring}/>}
+      {(active !== 'terminal' || !selectedTerminalSession || terminalHeaderVisible) && <PageHeader title={active === 'terminal' && selectedTerminalSession ? selectedTerminalSession.name : currentHeader.title} icon={Server} active={active} search={search} onSearchChange={setSearch} toolsMenuOpen={toolsMenuOpen} toolsMenuClosing={toolsMenuClosing} onToggleTools={toggleToolsMenu} onNavigateTool={navigateTo} onBack={active === 'terminal' ? closeTerminalSession : goBackFromMonitoring} terminalReveal={active === 'terminal' && !!selectedTerminalSession && terminalHeaderVisible}/>}
       <div className="page-content page-transition" key={active}>
         {active === 'overview' && <>
           {current ? <>
@@ -322,9 +322,7 @@ export default function App() {
             {current ? <div className="terminal-session-list">{sessionsForServer.length ? sessionsForServer.map(session => <button className="terminal-session-item" key={session.id} onClick={() => openTerminalSession(session.id)}><span className="terminal-session-icon"><Terminal size={19}/></span><span className="terminal-session-copy"><strong>{session.name}</strong><small>{session.status}{session.command ? ' · ' + session.command : ''}</small></span><ChevronRight size={18}/></button>) : <div className="terminal-session-empty"><Terminal size={25}/><strong>Belum ada sesi terminal</strong><span>Tekan + untuk membuat sesi baru.</span></div>}</div> : <div className="terminal-session-empty"><Server size={25}/><strong>Belum ada VPS dipilih</strong><button className="btn secondary" onClick={() => navigateTo('servers')}>Pilih server</button></div>}
             {current && <button className="terminal-create-session" aria-label="Buat sesi terminal" onClick={createTerminalSession}><Plus size={25}/></button>}
           </> : <div className="terminal-session-view">
-            <div className="terminal-account"><span className="terminal-account-dot"/><strong>{current?.username || 'root'}</strong><small>{current?.host || 'VPS'}</small></div>
-            <div className="terminal-screen"><div className="terminal-welcome">VPS Placer <span>SSH</span></div><p>Sesi dibuat. Terminal interaktif akan tersedia setelah transport SSH persistent diaktifkan.</p><div className="terminal-prompt"><span>{current?.username || 'root'}@vps</span><b>~</b><i>$</i><span className="cursor"/></div></div>
-            <div className="terminal-session-foot"><span>SESSION KOSONG</span><span>SSH BELUM TERHUBUNG</span></div>
+            <div className="terminal-screen"><div className="terminal-prompt"><b>~</b><i>$</i><span className="cursor"/></div></div>
           </div>}
           {selectedTerminalSession && !terminalHeaderVisible && <div className="terminal-edge-handle" role="button" tabIndex={0} aria-label="Tampilkan header" onClick={revealTerminalHeader} onTouchStart={event => {terminalDragStart.current = event.touches[0].clientX}} onTouchEnd={event => {if (terminalDragStart.current !== null && terminalDragStart.current - event.changedTouches[0].clientX > 24) revealTerminalHeader();terminalDragStart.current = null}} onKeyDown={event => {if(event.key === 'Enter' || event.key === ' ') revealTerminalHeader()}}><span/></div>}
         </section>}
