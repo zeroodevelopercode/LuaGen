@@ -348,3 +348,69 @@ button:focus:not(:focus-visible){outline:none}
 @keyframes terminalScreenIn{from{opacity:0;filter:blur(9px);transform:translateY(8px)}to{opacity:1;filter:blur(0);transform:translateY(0)}}
 @media(max-width:620px){.terminal-workspace{min-height:calc(100dvh - 150px)}.terminal-create-session{right:20px;bottom:calc(22px + env(safe-area-inset-bottom,0px));width:54px;height:54px}.terminal-session-view{padding-left:14px;padding-right:14px}.terminal-screen{margin-top:14px}}
 @media(prefers-reduced-motion:reduce){.terminal-workspace.is-session-open,.terminal-screen{animation:none}}
+
+
+/* Minimal terminal canvas and top-edge header reveal */
+.terminal-session-view{
+  min-height:100dvh;
+  height:100%;
+  padding:0;
+  background:#101318;
+}
+.terminal-screen{
+  flex:1;
+  min-height:100%;
+  margin:0;
+  padding:calc(92px + env(safe-area-inset-top,0px)) 2px 20px;
+  border:0;
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+  animation:none;
+}
+.terminal-screen .terminal-prompt{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  color:#aebbd0;
+}
+.terminal-screen .terminal-prompt b{font-weight:500;color:#aebbd0}
+.terminal-screen .terminal-prompt i{font-style:normal;color:#dce5f3}
+.terminal-edge-handle{
+  top:calc(env(safe-area-inset-top,0px) + 10px);
+  right:0;
+  width:28px;
+  height:74px;
+}
+.terminal-edge-handle span{
+  width:3px;
+  height:42px;
+}
+.server-floating-header.terminal-header-reveal{
+  position:fixed!important;
+  z-index:1200!important;
+  top:calc(env(safe-area-inset-top,0px) + 12px)!important;
+  left:16px!important;
+  right:16px!important;
+  width:auto!important;
+  max-width:none!important;
+  margin:0 auto!important;
+  animation:terminalHeaderFromRight .46s cubic-bezier(.2,.8,.2,1) both;
+}
+@keyframes terminalHeaderFromRight{
+  from{opacity:0;transform:translate3d(108%,0,0);filter:blur(5px)}
+  to{opacity:1;transform:translate3d(0,0,0);filter:blur(0)}
+}
+@media(max-width:620px){
+  .server-floating-header.terminal-header-reveal{
+    left:16px!important;
+    right:16px!important;
+    width:auto!important;
+    min-height:62px;
+  }
+}
+@media(prefers-reduced-motion:reduce){
+  .server-floating-header.terminal-header-reveal{animation:none}
+}
