@@ -10,11 +10,8 @@ const initialServers = [
   { id: 1, name: 'Production VPS', host: '103.•••.•••.21', region: 'Singapore', os: 'Ubuntu 24.04', status: 'Offline', cpu: 0, ram: '—', disk: '—' }
 ]
 const nav = [
-  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-  { id: 'servers', label: 'Servers', icon: Server },
-  { id: 'terminal', label: 'Terminal', icon: Terminal },
-  { id: 'files', label: 'Files', icon: Folder },
-  { id: 'monitoring', label: 'Monitoring', icon: Activity }
+  { id: 'servers', label: 'VPS', icon: Server },
+  { id: 'overview', label: 'Info VPS', icon: Activity }
 ]
 
 function AddServer({ onClose, onAdd }) {
@@ -55,20 +52,7 @@ export default function App() {
   const isEmpty = servers.length === 0
 
   return <div className="app-shell">
-    <aside className="sidebar">
-      <div className="brand"><div className="brand-mark"><Server size={19}/></div><span>vps<span className="brand-light">placer</span></span><span className="brand-version">BETA</span></div>
-      <div className="workspace"><div className="workspace-avatar">Z</div><div className="workspace-copy"><strong>My workspace</strong><span>Personal plan</span></div><ChevronDown size={15}/></div>
-      <div className="side-label">WORKSPACE</div>
-      <nav className="side-nav">{nav.map(item => { const Icon = item.icon; return <button key={item.id} className={active === item.id ? 'nav-item active' : 'nav-item'} onClick={() => { setActive(item.id); setMenuOpen(false) }}><Icon size={18}/><span>{item.label}</span>{item.id === 'servers' && <span className="nav-count">{servers.length}</span>}</button> })}</nav>
-      <div className="side-label side-label-spaced">PREFERENCES</div>
-      <button className="nav-item" onClick={() => setActive('notifications')}><Bell size={18}/><span>Notifications</span><span className="tiny-dot"/></button>
-      <button className="nav-item" onClick={() => setActive('settings')}><Settings size={18}/><span>Settings</span></button>
-      <div className="sidebar-bottom"><div className="help-card"><div className="help-icon"><CircleHelp size={17}/></div><strong>Need a hand?</strong><span>Read the quick start guide.</span><button onClick={() => setActive('help')}>Open guide <ArrowUpRight size={13}/></button></div><div className="profile"><div className="profile-avatar">Z</div><div className="profile-copy"><strong>Zeroo Dev</strong><span>Local workspace</span></div><MoreHorizontal size={18}/></div></div>
-    </aside>
-
     <main className="main-area">
-      <header className="topbar"><div className="top-left"><button className="mobile-menu icon-btn" onClick={() => setMenuOpen(v => !v)}><Menu size={20}/></button><div className="breadcrumbs">Workspace <ChevronRight size={14}/><strong>{pageTitle}</strong></div></div><div className="top-actions"><div className="search-box"><Search size={16}/><input placeholder="Search anything..." value={search} onChange={e => setSearch(e.target.value)}/><kbd>⌘ K</kbd></div><button className="icon-btn notification-btn" onClick={() => setActive('notifications')}><Bell size={18}/><i/></button><div className="top-avatar">Z</div></div></header>
-      {menuOpen && <div className="mobile-drawer">{nav.map(item => { const Icon = item.icon; return <button key={item.id} onClick={() => { setActive(item.id); setMenuOpen(false) }}><Icon size={18}/>{item.label}</button> })}</div>}
       <div className="page-content">
         {active === 'overview' && <>
           <div className="page-heading"><div><span className="eyebrow">YOUR INFRASTRUCTURE</span><h1>Overview</h1><p>Everything you need to keep your servers in check.</p></div><button className="btn primary" onClick={() => setShowAdd(true)}><Plus size={17}/> Add server</button></div>
@@ -85,8 +69,10 @@ export default function App() {
         {active === 'settings' && <ToolPlaceholder icon={Settings} title="Settings" text="Manage your workspace and application preferences." detail="Workspace settings will be added in the next iteration."/>}
         {active === 'help' && <ToolPlaceholder icon={CircleHelp} title="Quick start" text="Your VPS management workspace." detail="Add a server profile first. Secure SSH verification, terminal, file operations, and monitoring will follow."/>}
       </div>
-      <footer className="footer"><span>VPS Placer <b>·</b> v0.1.0</span><span>Built for a simpler server workflow</span></footer>
     </main>
+    <nav className="bottom-bubble-nav" aria-label="Navigasi utama">
+      {nav.map(item => { const Icon = item.icon; return <button key={item.id} aria-label={item.label} title={item.label} className={active === item.id ? 'bubble-nav-item active' : 'bubble-nav-item'} onClick={() => setActive(item.id)}><Icon size={21} strokeWidth={2.1}/></button> })}
+    </nav>
     {showAdd && <AddServer onClose={() => setShowAdd(false)} onAdd={addServer}/>}
   </div>
 }
