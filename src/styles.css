@@ -672,3 +672,23 @@ button:focus:not(:focus-visible){outline:none}
 .delete-vps-submit:disabled{opacity:.38;cursor:not-allowed}
 .delete-vps-modal button:disabled{cursor:not-allowed;opacity:.55}
 @media(prefers-reduced-motion:reduce){.delete-vps-modal{animation:none}}
+
+
+/* VPS configuration editor */
+.header-tools-menu .header-tools-delete{border-radius:0;margin-top:3px;padding-top:12px}
+.header-tools-menu .header-tools-edit{border-top:1px solid #ffffff12;border-radius:0 0 11px 11px;margin-top:2px;padding-top:12px}
+.header-tools-menu .header-tools-edit>svg:first-child{color:#b8c7e5}
+.header-tools-menu .header-tools-edit strong{color:#dce5f3}
+.edit-vps-backdrop{z-index:2450}
+.edit-vps-modal{width:min(100%,440px);max-height:min(88dvh,760px);overflow-y:auto;overscroll-behavior:contain;gap:10px}
+.edit-vps-modal h2{margin-top:14px}
+.edit-vps-modal .terminal-session-name-field{margin-top:5px}
+.edit-vps-field-row{display:grid;grid-template-columns:minmax(0,.75fr) minmax(0,1.25fr);gap:10px}
+.edit-vps-optional{color:#8794a8;font-weight:500}
+.edit-vps-password{position:relative;display:block}
+.edit-vps-password input{padding-right:46px}
+.edit-vps-password button{position:absolute;right:5px;top:4px;width:35px;height:35px;display:grid;place-items:center;border:0;border-radius:8px;background:transparent;color:#aab7ca}
+.edit-vps-modal .security-note{margin-top:2px}
+.edit-vps-modal .terminal-create-actions{margin-top:5px}
+.edit-vps-modal button:disabled{opacity:.55;cursor:not-allowed}
+@media(max-width:420px){.edit-vps-modal{padding:20px 17px}.edit-vps-field-row{grid-template-columns:1fr 1fr}}
