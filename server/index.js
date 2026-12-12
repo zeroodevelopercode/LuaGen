@@ -146,6 +146,7 @@ async function connectSsh(record) {
   return new Promise((resolve, reject) => {
     const client = new Client()
     let fingerprint = ''
+    let hostKeyMismatch = false
     let settled = false
     const finish = (error, result) => {
       if (settled) return
@@ -168,7 +169,8 @@ async function connectSsh(record) {
         }
         const known = Buffer.from(record.hostKeyFingerprint)
         const current = Buffer.from(fingerprint)
-        return known.length === current.length && timingSafeEqual(known, current)
+        hostKeyMismatch = known.length !== current.length || !timingSafeEqual(known, current)
+        return !hostKeyMismatch
       }
     })
   })
@@ -279,7 +281,16 @@ const server = http.createServer(async (req, res) => {
       } catch (error) {
         record.status = 'Connection failed'
         await saveStore()
-        return send(res, 502, { error: /host key|signature|handshake/i.test(error.message) ? 'Host key tidak cocok. Koneksi ditolak.' : 'Koneksi SSH gagal. Periksa alamat, port, username, dan kredensial.' })
+        const code = String(error.code || error.level || '').replace(/[^A-Z0-9_]/gi, '').slice(0, 40)
+        console.warn('SSH connection failed:', JSON.stringify({ code: code || 'SSH_ERROR', hostKeyMismatch, message: String(error.message || 'Unknown SSH error').slice(0, 180) }))
+        if (hostKeyMismatch) return send(res, 502, { error: 'Host key benar-benar berbeda dari fingerprint yang sudah dipercaya. Koneksi ditolak.' })
+        if (/authentication|all configured authentication methods failed/i.test(error.message || '')) {
+          return send(res, 502, { error: 'Autentikasi SSH gagal. Periksa username root dan password VPS.' })
+        }
+        if (/handshake|algorithm|key exchange|protocol/i.test(error.message || '')) {
+          return send(res, 502, { error: `Handshake SSH gagal${code ? ` (${code})` : ''}. Periksa kompatibilitas SSH server dan port.` })
+        }
+        return send(res, 502, { error: `Koneksi SSH gagal${code ? ` (${code})` : ''}. Periksa host, port, dan akses SSH.` })
       }
     }
     if (req.method === 'POST' && match[2] === 'trust') {
