@@ -152,6 +152,7 @@ async function connectSsh(record) {
       if (settled) return
       settled = true
       client.end()
+      if (error && hostKeyMismatch) error.hostKeyMismatch = true
       error ? reject(error) : resolve(result)
     }
     client.on('error', error => finish(error))
@@ -282,8 +283,8 @@ const server = http.createServer(async (req, res) => {
         record.status = 'Connection failed'
         await saveStore()
         const code = String(error.code || error.level || '').replace(/[^A-Z0-9_]/gi, '').slice(0, 40)
-        console.warn('SSH connection failed:', JSON.stringify({ code: code || 'SSH_ERROR', hostKeyMismatch, message: String(error.message || 'Unknown SSH error').slice(0, 180) }))
-        if (hostKeyMismatch) return send(res, 502, { error: 'Host key benar-benar berbeda dari fingerprint yang sudah dipercaya. Koneksi ditolak.' })
+        console.warn('SSH connection failed:', JSON.stringify({ code: code || 'SSH_ERROR', hostKeyMismatch: Boolean(error.hostKeyMismatch), message: String(error.message || 'Unknown SSH error').slice(0, 180) }))
+        if (error.hostKeyMismatch) return send(res, 502, { error: 'Host key benar-benar berbeda dari fingerprint yang sudah dipercaya. Koneksi ditolak.' })
         if (/authentication|all configured authentication methods failed/i.test(error.message || '')) {
           return send(res, 502, { error: 'Autentikasi SSH gagal. Periksa username root dan password VPS.' })
         }
