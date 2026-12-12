@@ -414,3 +414,25 @@ button:focus:not(:focus-visible){outline:none}
 @media(prefers-reduced-motion:reduce){
   .server-floating-header.terminal-header-reveal{animation:none}
 }
+
+/* xterm.js live SSH terminal */
+.terminal-session-view{position:relative;overflow:hidden}
+.live-terminal-wrap{position:absolute;inset:0;display:flex;flex-direction:column;min-height:100dvh;background:#101318;color:#dce5f3}
+.live-terminal-wrap.theme-paper{background:#f4f1e9;color:#282828}
+.terminal-toolbar{position:absolute;z-index:5;top:calc(env(safe-area-inset-top,0px) + 8px);right:42px;left:12px;min-height:38px;display:flex;align-items:center;gap:5px;padding:3px 6px;border:1px solid #343b47;border-radius:11px;background:rgba(25,29,37,.92);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);color:#b9c5d8}
+.theme-paper .terminal-toolbar{background:rgba(244,241,233,.94);border-color:#d2cbbd;color:#4b4a45}
+.terminal-connection-dot{width:7px;height:7px;border-radius:50%;background:#d5a95f;flex:none}
+.terminal-connection-dot.connected{background:#62d49a;box-shadow:0 0 0 3px #62d49a20}
+.terminal-connection-dot.error,.terminal-connection-dot.disconnected{background:#ef7883}
+.terminal-connection-label{font:700 8px Manrope,sans-serif;letter-spacing:.7px;white-space:nowrap}
+.terminal-toolbar-spacer{flex:1}
+.terminal-toolbar button{width:29px;height:29px;display:grid;place-items:center;border:0;border-radius:7px;background:transparent;color:inherit}
+.terminal-toolbar button:active{background:#ffffff20}
+.terminal-toolbar select{max-width:83px;height:29px;padding:0 5px;border:0;border-radius:7px;background:#303744;color:inherit;font:500 9px Manrope,sans-serif;outline:none}
+.theme-paper .terminal-toolbar select{background:#e2ddd2;color:#333}
+.xterm-host{flex:1;min-height:0;width:100%;padding:calc(57px + env(safe-area-inset-top,0px)) 10px 12px;overflow:hidden}
+.xterm-host .xterm{height:100%;padding:0}
+.xterm-host .xterm-viewport{overflow-y:auto!important}
+.xterm-host .xterm-screen{padding:0}
+.xterm-host .xterm-helpers textarea{font-size:16px!important}
+@media(max-width:620px){.terminal-toolbar{left:8px;right:38px;gap:2px;padding:3px 4px}.terminal-connection-label{font-size:7px;letter-spacing:.35px}.terminal-toolbar button{width:27px;height:29px}.terminal-toolbar select{max-width:68px;font-size:8px}.xterm-host{padding-left:8px;padding-right:7px}}
