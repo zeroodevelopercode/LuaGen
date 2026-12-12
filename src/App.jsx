@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Terminal as XTerminal } from '@xterm/xterm'
+import { FitAddon } from '@xterm/addon-fit'
+import '@xterm/xterm/css/xterm.css'
 import {
   Activity, Bell, ChevronRight, CircleHelp, Cpu, Database, Folder, HardDrive,
   Plus, Power, Search, Server, Settings, ShieldCheck, Terminal, Wifi, X,
   MoreHorizontal, Gauge, Cloud, LockKeyhole, Eye, EyeOff, LogOut, LoaderCircle,
-  Check, AlertCircle, Mail, ArrowRight
+  Check, AlertCircle, Mail, ArrowRight, Copy, Clipboard, Minus, Type
 } from 'lucide-react'
 
 const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
@@ -137,6 +140,62 @@ function Stat({ icon: Icon, label, value, sub, progress }) {
   return <div className="stat-card"><div className="stat-top"><span className="stat-icon"><Icon size={18}/></span><span className="stat-label">{label}</span><MoreHorizontal size={17} className="muted"/></div><div className="stat-value">{value}</div><div className="stat-sub">{sub}</div><div className="progress"><span style={{ width: progress + '%' }}/></div></div>
 }
 
+function LiveTerminal({ token, serverId, sessionId, themeName, fontSize, onThemeChange, onFontChange }) {
+  const hostRef = useRef(null)
+  const terminalRef = useRef(null)
+  const socketRef = useRef(null)
+  const fitRef = useRef(null)
+  const [connection, setConnection] = useState('connecting')
+  const themes = {
+    midnight: { background: '#101318', foreground: '#dce5f3', cursor: '#f1f4fa', selectionBackground: '#52627b88', black: '#111318', red: '#f07178', green: '#a6cc8b', yellow: '#e5c07b', blue: '#82aaff', magenta: '#c792ea', cyan: '#89ddff', white: '#dce5f3', brightBlack: '#697386', brightRed: '#ff8b92', brightGreen: '#b8e09d', brightYellow: '#f2d28f', brightBlue: '#9bbcff', brightMagenta: '#d9a8ff', brightCyan: '#a4e8ff', brightWhite: '#ffffff' },
+    graphite: { background: '#17191d', foreground: '#e2e2e2', cursor: '#ffffff', selectionBackground: '#77777766', black: '#17191d', red: '#e06c75', green: '#98c379', yellow: '#e5c07b', blue: '#61afef', magenta: '#c678dd', cyan: '#56b6c2', white: '#dcdfe4', brightBlack: '#5c6370', brightRed: '#e06c75', brightGreen: '#98c379', brightYellow: '#e5c07b', brightBlue: '#61afef', brightMagenta: '#c678dd', brightCyan: '#56b6c2', brightWhite: '#ffffff' },
+    paper: { background: '#f4f1e9', foreground: '#282828', cursor: '#282828', selectionBackground: '#9aa9bd88', black: '#282828', red: '#b33a3a', green: '#447a42', yellow: '#9a6b16', blue: '#315d9b', magenta: '#82549b', cyan: '#347f83', white: '#e8e3d8', brightBlack: '#77736a', brightRed: '#c64b4b', brightGreen: '#5d9659', brightYellow: '#b58327', brightBlue: '#4777b5', brightMagenta: '#9869b2', brightCyan: '#46999d', brightWhite: '#ffffff' }
+  }
+  useEffect(() => {
+    if (!hostRef.current) return
+    const terminal = new XTerminal({ cursorBlink: true, cursorStyle: 'bar', fontFamily: '"JetBrains Mono", "SFMono-Regular", Consolas, monospace', fontSize, lineHeight: 1.35, scrollback: 5000, convertEol: true, allowProposedApi: true, theme: themes[themeName] || themes.midnight })
+    const fit = new FitAddon()
+    terminal.loadAddon(fit)
+    terminal.open(hostRef.current)
+    terminalRef.current = terminal
+    fitRef.current = fit
+    const resize = () => { try { fit.fit(); const ws = socketRef.current; if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'resize', cols: terminal.cols, rows: terminal.rows })) } catch {} }
+    const observer = new ResizeObserver(resize)
+    observer.observe(hostRef.current)
+    const connect = async () => {
+      try {
+        const data = await apiRequest('/api/terminal/ticket', { token, method: 'POST', body: JSON.stringify({ serverId, sessionId }) })
+        const socket = new WebSocket(API_URL.replace(/^http/, 'ws') + '/api/terminal?ticket=' + encodeURIComponent(data.ticket))
+        socketRef.current = socket
+        socket.addEventListener('open', resize)
+        socket.addEventListener('message', event => {
+          let message
+          try { message = JSON.parse(event.data) } catch { return }
+          if (message.type === 'ready') { setConnection('connected'); terminal.write('\r\n\x1b[90mSSH session connected.\x1b[0m\r\n'); terminal.focus() }
+          else if (message.type === 'output') { const binary = atob(message.data); const bytes = Uint8Array.from(binary, char => char.charCodeAt(0)); terminal.write(new TextDecoder().decode(bytes)) }
+          else if (message.type === 'error') terminal.write('\r\n\x1b[31m' + String(message.message || 'SSH error') + '\x1b[0m\r\n')
+        })
+        socket.addEventListener('close', () => setConnection('disconnected'))
+        socket.addEventListener('error', () => setConnection('error'))
+        terminal.onData(data => { if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'input', data })) })
+        terminal.onResize(({ cols, rows }) => { if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'resize', cols, rows })) })
+      } catch (error) { setConnection('error'); terminal.writeln('\x1b[31m' + String(error.message || 'Tidak dapat membuat koneksi SSH') + '\x1b[0m') }
+    }
+    resize()
+    connect()
+    return () => { observer.disconnect(); try { socketRef.current?.close() } catch {}; terminal.dispose(); terminalRef.current = null; fitRef.current = null }
+  }, [token, serverId, sessionId])
+  useEffect(() => { if (terminalRef.current) { terminalRef.current.options.fontSize = fontSize; terminalRef.current.options.theme = themes[themeName] || themes.midnight; fitRef.current?.fit() } }, [fontSize, themeName])
+  const copySelection = async () => { const selection = terminalRef.current?.getSelection(); if (selection) try { await navigator.clipboard.writeText(selection) } catch {} }
+  const pasteClipboard = async () => { try { terminalRef.current?.paste(await navigator.clipboard.readText()); terminalRef.current?.focus() } catch {} }
+  return <div className={'live-terminal-wrap theme-' + themeName}>
+    <div className="terminal-toolbar"><span className={'terminal-connection-dot ' + connection}/><span className="terminal-connection-label">{connection === 'connected' ? 'SSH CONNECTED' : connection.toUpperCase()}</span><span className="terminal-toolbar-spacer"/>
+      <button type="button" title="Salin seleksi" onClick={copySelection}><Copy size={15}/></button><button type="button" title="Tempel clipboard" onClick={pasteClipboard}><Clipboard size={15}/></button><button type="button" title="Perkecil font" onClick={() => onFontChange(-1)}><Minus size={15}/></button><button type="button" title="Perbesar font" onClick={() => onFontChange(1)}><Type size={15}/></button>
+      <select aria-label="Tema terminal" value={themeName} onChange={event => onThemeChange(event.target.value)}><option value="midnight">Midnight</option><option value="graphite">Graphite</option><option value="paper">Paper</option></select>
+    </div><div className="xterm-host" ref={hostRef} onClick={() => terminalRef.current?.focus()}/>
+  </div>
+}
+
 export default function App() {
   const [token, setToken] = useState(() => localStorage.getItem('vps_placer_session') || '')
   const [user, setUser] = useState(null)
@@ -154,6 +213,8 @@ export default function App() {
   const [terminalSessions, setTerminalSessions] = useState(() => { try { return JSON.parse(localStorage.getItem('vps_placer_terminal_sessions') || '{}') } catch { return {} } })
   const [activeTerminalSession, setActiveTerminalSession] = useState('')
   const [terminalHeaderVisible, setTerminalHeaderVisible] = useState(true)
+  const [terminalTheme, setTerminalTheme] = useState(() => localStorage.getItem('vps_placer_terminal_theme') || 'midnight')
+  const [terminalFontSize, setTerminalFontSize] = useState(() => Number(localStorage.getItem('vps_placer_terminal_font_size') || 13))
   const terminalDragStart = useRef(null)
   const menuTimer = useRef(null)
   const previousPage = useRef('overview')
@@ -187,6 +248,8 @@ export default function App() {
     })
   }
   const openTerminalSession = id => { setActiveTerminalSession(id); setTerminalHeaderVisible(false) }
+  const changeTerminalTheme = value => { setTerminalTheme(value); localStorage.setItem('vps_placer_terminal_theme', value) }
+  const changeTerminalFont = delta => setTerminalFontSize(value => { const next = Math.max(10, Math.min(22, value + delta)); localStorage.setItem('vps_placer_terminal_font_size', String(next)); return next })
   const closeTerminalSession = () => { setActiveTerminalSession(''); setTerminalHeaderVisible(true) }
   const revealTerminalHeader = () => setTerminalHeaderVisible(true)
 
@@ -321,9 +384,7 @@ export default function App() {
             <div className="terminal-list-heading"><div><span className="eyebrow">SSH WORKSPACE</span><h1>Terminal</h1><p>{current?.name || 'Pilih VPS'} · {sessionsForServer.length} sesi</p></div></div>
             {current ? <div className="terminal-session-list">{sessionsForServer.length ? sessionsForServer.map(session => <button className="terminal-session-item" key={session.id} onClick={() => openTerminalSession(session.id)}><span className="terminal-session-icon"><Terminal size={19}/></span><span className="terminal-session-copy"><strong>{session.name}</strong><small>{session.status}{session.command ? ' · ' + session.command : ''}</small></span><ChevronRight size={18}/></button>) : <div className="terminal-session-empty"><Terminal size={25}/><strong>Belum ada sesi terminal</strong><span>Tekan + untuk membuat sesi baru.</span></div>}</div> : <div className="terminal-session-empty"><Server size={25}/><strong>Belum ada VPS dipilih</strong><button className="btn secondary" onClick={() => navigateTo('servers')}>Pilih server</button></div>}
             {current && <button className="terminal-create-session" aria-label="Buat sesi terminal" onClick={createTerminalSession}><Plus size={25}/></button>}
-          </> : <div className="terminal-session-view">
-            <div className="terminal-screen"><div className="terminal-prompt"><b>~</b><i>$</i><span className="cursor"/></div></div>
-          </div>}
+          </> : <div className="terminal-session-view"><LiveTerminal token={token} serverId={current?.id} sessionId={selectedTerminalSession.id} themeName={terminalTheme} fontSize={terminalFontSize} onThemeChange={changeTerminalTheme} onFontChange={changeTerminalFont}/></div>}
           {selectedTerminalSession && !terminalHeaderVisible && <div className="terminal-edge-handle" role="button" tabIndex={0} aria-label="Tampilkan header" onClick={revealTerminalHeader} onTouchStart={event => {terminalDragStart.current = event.touches[0].clientX}} onTouchEnd={event => {if (terminalDragStart.current !== null && terminalDragStart.current - event.changedTouches[0].clientX > 24) revealTerminalHeader();terminalDragStart.current = null}} onKeyDown={event => {if(event.key === 'Enter' || event.key === ' ') revealTerminalHeader()}}><span/></div>}
         </section>}
         {active === 'files' && <ToolPlaceholder icon={Folder} title="File manager" text="Browse, upload, download, and organize files on your VPS." detail="Remote file access belum tersedia karena sesi SSH interaktif belum dibuat."/>}
