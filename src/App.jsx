@@ -147,10 +147,7 @@ function LiveTerminal({ token, serverId, sessionId, themeName, fontSize, onTheme
   const socketRef = useRef(null)
   const fitRef = useRef(null)
   const [connection, setConnection] = useState('connecting')
-  const [commandText, setCommandText] = useState('')
   const [hasOutput, setHasOutput] = useState(false)
-  const [keyboardInset, setKeyboardInset] = useState(0)
-  const [keyboardVisible, setKeyboardVisible] = useState(false)
   useEffect(() => { onConnectionChange?.(connection) }, [connection, onConnectionChange])
   const themes = {
     midnight: { background: '#101318', foreground: '#dce5f3', cursor: '#f1f4fa', selectionBackground: '#52627b88', black: '#111318', red: '#f07178', green: '#a6cc8b', yellow: '#e5c07b', blue: '#82aaff', magenta: '#c792ea', cyan: '#89ddff', white: '#dce5f3', brightBlack: '#697386', brightRed: '#ff8b92', brightGreen: '#b8e09d', brightYellow: '#f2d28f', brightBlue: '#9bbcff', brightMagenta: '#d9a8ff', brightCyan: '#a4e8ff', brightWhite: '#ffffff' },
@@ -168,11 +165,6 @@ function LiveTerminal({ token, serverId, sessionId, themeName, fontSize, onTheme
     const resize = () => { try { fit.fit(); const ws = socketRef.current; if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'resize', cols: terminal.cols, rows: terminal.rows })) } catch {} }
     const observer = new ResizeObserver(resize)
     observer.observe(hostRef.current)
-    const viewport = window.visualViewport
-    const updateKeyboard = () => { const inset = viewport ? Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop) : 0; setKeyboardInset(inset); setKeyboardVisible(inset > 100); requestAnimationFrame(resize) }
-    viewport?.addEventListener('resize', updateKeyboard)
-    viewport?.addEventListener('scroll', updateKeyboard)
-    updateKeyboard()
     const connect = async () => {
       try {
         const data = await apiRequest('/api/terminal/ticket', { token, method: 'POST', body: JSON.stringify({ serverId, sessionId }) })
@@ -194,14 +186,12 @@ function LiveTerminal({ token, serverId, sessionId, themeName, fontSize, onTheme
     }
     resize()
     connect()
-    return () => { observer.disconnect(); viewport?.removeEventListener('resize', updateKeyboard); viewport?.removeEventListener('scroll', updateKeyboard); try { socketRef.current?.close() } catch {}; terminal.dispose(); terminalRef.current = null; fitRef.current = null }
+    return () => { observer.disconnect(); try { socketRef.current?.close() } catch {}; terminal.dispose(); terminalRef.current = null; fitRef.current = null }
   }, [token, serverId, sessionId])
   useEffect(() => { if (terminalRef.current) { terminalRef.current.options.fontSize = fontSize; terminalRef.current.options.theme = themes[themeName] || themes.midnight; fitRef.current?.fit() } }, [fontSize, themeName])
-  const sendCommand = event => { event.preventDefault(); const value = commandText; if (!value.trim()) return; terminalRef.current?.input(value + '\r', true); setCommandText(''); terminalRef.current?.focus() }
   return <div className={'live-terminal-wrap theme-' + themeName}>
     {(connection !== 'connected' || !hasOutput) && <div className="terminal-status-center"><span className={'terminal-status-text ' + connection}>{connection === 'connected' ? 'CONNECTED' : connection === 'connecting' ? 'CONNECTING' : connection === 'disconnected' ? 'CLOSED' : 'CONNECTION ERROR'}</span></div>}
     <div className="xterm-host" ref={hostRef} onClick={() => terminalRef.current?.focus()}/>
-    <form className={'terminal-command-dock ' + (keyboardVisible ? 'keyboard-open' : 'keyboard-closed')} style={{bottom: keyboardVisible ? `calc(${keyboardInset}px + 10px)` : '50%'}} onSubmit={sendCommand}><input value={commandText} onChange={event => setCommandText(event.target.value)} placeholder="Ketik perintah..." autoComplete="off" autoCapitalize="off" spellCheck="false"/><button type="submit" disabled={!commandText.trim()} aria-label="Kirim perintah"><ArrowRight size={18}/></button></form>
   </div>
 }
 
