@@ -23,6 +23,7 @@ let writeQueue = Promise.resolve()
 const attempts = new Map()
 const terminalTickets = new Map()
 const activeTerminalSockets = new Map()
+const metricNetworkSamples = new Map()
 const MAX_TERMINALS_PER_USER = 4
 const TERMINAL_TICKET_TTL = 30_000
 
@@ -59,6 +60,65 @@ function decryptSecret(value) {
   const decipher = createDecipheriv('aes-256-gcm', encryptionKey, Buffer.from(value.iv, 'base64'))
   decipher.setAuthTag(Buffer.from(value.tag, 'base64'))
   return Buffer.concat([decipher.update(Buffer.from(value.data, 'base64')), decipher.final()]).toString('utf8')
+}
+
+async function readServerMetrics(record) {
+  const host = await resolvePublicHost(record.host)
+  const command = String.raw`LC_ALL=C
+cpu=$(top -bn1 2>/dev/null | awk -F'[, ]+' '/Cpu\\(s\\)/ {for(i=1;i<=NF;i++) if($i=="id"){v=$(i-1);gsub(/[^0-9.]/,"",v);printf "%.1f",100-v;exit}}')
+[ -n "$cpu" ] || cpu=0
+mem=$(awk '/MemTotal:/ {t=$2} /MemAvailable:/ {a=$2} END {u=t-a; printf "%.1f %.1f %.1f",u/1024,t/1024,(u/t)*100}' /proc/meminfo)
+set -- $mem
+mem_used=$1; mem_total=$2; mem_percent=$3
+disk=$(df -Pk / | awk 'NR==2 {gsub("%","",$5); printf "%.1f %.1f %s",$3/1024,$2/1024,$5}')
+set -- $disk
+disk_used=$1; disk_total=$2; disk_percent=$3
+net=$(awk '{gsub(/:/," "); if($1!="lo" && $1!=""){rx+=$2;tx+=$10}} END {printf "%.0f %.0f",rx,tx}' /proc/net/dev)
+set -- $net
+printf '{"cpu":%s,"memoryUsedMb":%s,"memoryTotalMb":%s,"memoryPercent":%s,"diskUsedMb":%s,"diskTotalMb":%s,"diskPercent":%s,"networkRxBytes":%s,"networkTxBytes":%s}' "$cpu" "$mem_used" "$mem_total" "$mem_percent" "$disk_used" "$disk_total" "$disk_percent" "$1" "$2"` 
+  return new Promise((resolve, reject) => {
+    const client = new Client()
+    let settled = false
+    const finish = (error, result) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      client.end()
+      error ? reject(error) : resolve(result)
+    }
+    const timer = setTimeout(() => finish(new Error('Timeout membaca resource VPS.')), 22000)
+    client.once('error', error => finish(error))
+    client.once('ready', () => {
+      client.exec(command, (error, stream) => {
+        if (error) return finish(error)
+        let output = ''
+        stream.on('data', chunk => { output += chunk.toString() })
+        stream.stderr.on('data', () => {})
+        stream.once('close', code => {
+          if (code !== 0) return finish(new Error('Perintah monitoring gagal dijalankan di VPS.'))
+          try {
+            const raw = JSON.parse(output.trim())
+            const now = Date.now()
+            const previous = metricNetworkSamples.get(record.id)
+            const elapsed = previous ? Math.max(1, now - previous.time) / 1000 : 1
+            const rxMbps = previous ? Math.max(0, (raw.networkRxBytes - previous.rx) * 8 / elapsed / 1_000_000) : 0
+            const txMbps = previous ? Math.max(0, (raw.networkTxBytes - previous.tx) * 8 / elapsed / 1_000_000) : 0
+            metricNetworkSamples.set(record.id, { rx: raw.networkRxBytes, tx: raw.networkTxBytes, time: now })
+            finish(null, { cpu: Number(raw.cpu) || 0, memoryUsedMb: Number(raw.memoryUsedMb) || 0, memoryTotalMb: Number(raw.memoryTotalMb) || 0, memoryPercent: Number(raw.memoryPercent) || 0, diskUsedMb: Number(raw.diskUsedMb) || 0, diskTotalMb: Number(raw.diskTotalMb) || 0, diskPercent: Number(raw.diskPercent) || 0, networkRxMbps: rxMbps, networkTxMbps: txMbps, sampledAt: now })
+          } catch { finish(new Error('Format data monitoring VPS tidak valid.')) }
+        })
+      })
+    })
+    client.connect({
+      host, port: record.port, username: record.username, password: decryptSecret(record.secret), readyTimeout: 18000,
+      hostVerifier: key => {
+        const fingerprint = createHash('sha256').update(key).digest('base64')
+        const expected = Buffer.from(record.hostKeyFingerprint || '')
+        const actual = Buffer.from(fingerprint)
+        return expected.length === actual.length && timingSafeEqual(expected, actual)
+      }
+    })
+  })
 }
 
 function publicServer(server) {
@@ -285,6 +345,20 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/api/auth/me') {
       return send(res, 200, { user: { id: user.id, email: user.email } })
     }
+    const metricsMatch = url.pathname.match(/^\\/api\\/servers\\/([0-9a-f-]+)\\/metrics$/i)
+    if (req.method === 'GET' && metricsMatch) {
+      const record = store.servers.find(item => item.id === metricsMatch[1] && item.userId === user.id)
+      if (!record) return send(res, 404, { error: 'Server tidak ditemukan.' })
+      if (!record.hostKeyFingerprint) return send(res, 409, { error: 'Verifikasi host key VPS terlebih dahulu.' })
+      try {
+        const metrics = await readServerMetrics(record)
+        return send(res, 200, { metrics })
+      } catch (error) {
+        console.warn('VPS metrics failed:', String(error.message || error).slice(0, 160))
+        return send(res, 502, { error: 'Tidak dapat membaca resource VPS. Periksa koneksi SSH dan pastikan perintah top, awk, dan df tersedia.' })
+      }
+    }
+
     if (req.method === 'GET' && url.pathname === '/api/servers') {
       return send(res, 200, { servers: store.servers.filter(item => item.userId === user.id).map(publicServer) })
     }
