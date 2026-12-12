@@ -150,6 +150,10 @@ export default function App() {
   const [powerNotice, setPowerNotice] = useState(false)
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false)
   const [toolsMenuClosing, setToolsMenuClosing] = useState(false)
+  const [terminalSessions, setTerminalSessions] = useState(() => { try { return JSON.parse(localStorage.getItem('vps_placer_terminal_sessions') || '{}') } catch { return {} } })
+  const [activeTerminalSession, setActiveTerminalSession] = useState('')
+  const [terminalHeaderVisible, setTerminalHeaderVisible] = useState(true)
+  const terminalDragStart = useRef(null)
   const menuTimer = useRef(null)
   const previousPage = useRef('overview')
 
@@ -170,6 +174,19 @@ export default function App() {
   }
 
   const goBackFromMonitoring = () => navigateTo(previousPage.current || 'overview')
+  const sessionsForServer = current ? (terminalSessions[current.id] || []) : []
+  const createTerminalSession = () => {
+    if (!current) { setNotice('Pilih server VPS terlebih dahulu.'); return }
+    const session = { id: 'session-' + Date.now(), name: 'Session ' + (sessionsForServer.length + 1), status: 'Session kosong', command: '', createdAt: Date.now() }
+    setTerminalSessions(all => {
+      const updated = { ...all, [current.id]: [...(all[current.id] || []), session] }
+      localStorage.setItem('vps_placer_terminal_sessions', JSON.stringify(updated))
+      return updated
+    })
+  }
+  const openTerminalSession = id => { setActiveTerminalSession(id); setTerminalHeaderVisible(false) }
+  const closeTerminalSession = () => { setActiveTerminalSession(''); setTerminalHeaderVisible(true) }
+  const revealTerminalHeader = () => setTerminalHeaderVisible(true)
 
   const toggleToolsMenu = () => {
     if (menuTimer.current) window.clearTimeout(menuTimer.current)
@@ -272,13 +289,14 @@ export default function App() {
     notifications: { title: 'Notifications' }, settings: { title: 'Settings' }, help: { title: 'Quick Start' }
   }
   const currentHeader = headerMeta[active] || headerMeta.servers
+  const selectedTerminalSession = sessionsForServer.find(session => session.id === activeTerminalSession)
 
   if (!authChecked) return <div className="auth-loading"><LoaderCircle className="spin" size={25}/> Menghubungkan workspace...</div>
   if (!token || !user) return <AuthScreen onAuthenticated={onAuthenticated}/>
 
   return <div className="app-shell">
     <main className="main-area">
-      <PageHeader title={currentHeader.title} icon={Server} active={active} search={search} onSearchChange={setSearch} toolsMenuOpen={toolsMenuOpen} toolsMenuClosing={toolsMenuClosing} onToggleTools={toggleToolsMenu} onNavigateTool={navigateTo} onBack={goBackFromMonitoring}/>
+      {(active !== 'terminal' || !selectedTerminalSession || terminalHeaderVisible) && <PageHeader title={active === 'terminal' && selectedTerminalSession ? selectedTerminalSession.name : currentHeader.title} icon={Server} active={active} search={search} onSearchChange={setSearch} toolsMenuOpen={toolsMenuOpen} toolsMenuClosing={toolsMenuClosing} onToggleTools={toggleToolsMenu} onNavigateTool={navigateTo} onBack={active === 'terminal' ? closeTerminalSession : goBackFromMonitoring}/>}
       <div className="page-content page-transition" key={active}>
         {active === 'overview' && <>
           {current ? <>
@@ -297,7 +315,18 @@ export default function App() {
         {active === 'servers' && <>
           <div className="server-list-layout"><aside className="server-list-sidebar"><div className="server-list-label">SERVER LIST</div>{filtered.map(server => <button key={server.id} className={selected === server.id ? 'server-list-item selected' : 'server-list-item'} onClick={() => {setSelected(server.id);setActive('overview')}}><span className="server-card-icon"><Server size={19}/></span><span className="server-list-copy"><strong>{server.name}</strong><small>{server.host}</small><small className="server-list-status">{server.status}</small></span><ChevronRight size={17}/></button>)}{!filtered.length && <div className="server-list-empty">{search ? 'Server tidak ditemukan.' : 'Belum ada server. Tekan + untuk menambahkan VPS.'}</div>}</aside><section className="server-list-placeholder"><Server size={27}/><strong>Pilih server VPS</strong><span>Pilih salah satu server di sebelah kiri untuk membuka Info VPS.</span></section></div>
         </>}
-        {active === 'terminal' && <><div className="page-heading"><div><span className="eyebrow">SERVER TOOLS</span><h1>Terminal</h1><p>{current?.name || 'No server selected'} · SSH workspace</p></div><button className="btn secondary" onClick={() => navigateTo('servers')}><Server size={16}/> Choose server</button></div><div className="terminal-window"><div className="terminal-title"><div className="traffic"><i/><i/><i/></div><span>{current?.name || 'No server selected'} · SSH terminal</span><span className="terminal-state">SESSION NOT OPEN</span></div><div className="terminal-body"><div className="terminal-welcome">VPS Placer Terminal <span>v0.2.0</span></div><p>Terminal interaktif akan diaktifkan setelah transport SSH persistent tersedia.</p><div className="terminal-prompt"><span>vps-placer</span><b>~</b><i>$</i><span className="cursor"/></div></div></div></>}
+        {active === 'terminal' && <section className={selectedTerminalSession ? 'terminal-workspace is-session-open' : 'terminal-workspace'}>
+          {!selectedTerminalSession ? <>
+            <div className="terminal-list-heading"><div><span className="eyebrow">SSH WORKSPACE</span><h1>Terminal</h1><p>{current?.name || 'Pilih VPS'} · {sessionsForServer.length} sesi</p></div></div>
+            {current ? <div className="terminal-session-list">{sessionsForServer.length ? sessionsForServer.map(session => <button className="terminal-session-item" key={session.id} onClick={() => openTerminalSession(session.id)}><span className="terminal-session-icon"><Terminal size={19}/></span><span className="terminal-session-copy"><strong>{session.name}</strong><small>{session.status}{session.command ? ' · ' + session.command : ''}</small></span><ChevronRight size={18}/></button>) : <div className="terminal-session-empty"><Terminal size={25}/><strong>Belum ada sesi terminal</strong><span>Tekan + untuk membuat sesi baru.</span></div>}</div> : <div className="terminal-session-empty"><Server size={25}/><strong>Belum ada VPS dipilih</strong><button className="btn secondary" onClick={() => navigateTo('servers')}>Pilih server</button></div>}
+            {current && <button className="terminal-create-session" aria-label="Buat sesi terminal" onClick={createTerminalSession}><Plus size={25}/></button>}
+          </> : <div className="terminal-session-view">
+            <div className="terminal-account"><span className="terminal-account-dot"/><strong>{current?.username || 'root'}</strong><small>{current?.host || 'VPS'}</small></div>
+            <div className="terminal-screen"><div className="terminal-welcome">VPS Placer <span>SSH</span></div><p>Sesi dibuat. Terminal interaktif akan tersedia setelah transport SSH persistent diaktifkan.</p><div className="terminal-prompt"><span>{current?.username || 'root'}@vps</span><b>~</b><i>$</i><span className="cursor"/></div></div>
+            <div className="terminal-session-foot"><span>SESSION KOSONG</span><span>SSH BELUM TERHUBUNG</span></div>
+          </div>}
+          {selectedTerminalSession && !terminalHeaderVisible && <div className="terminal-edge-handle" role="button" tabIndex={0} aria-label="Tampilkan header" onClick={revealTerminalHeader} onTouchStart={event => {terminalDragStart.current = event.touches[0].clientX}} onTouchEnd={event => {if (terminalDragStart.current !== null && terminalDragStart.current - event.changedTouches[0].clientX > 24) revealTerminalHeader();terminalDragStart.current = null}} onKeyDown={event => {if(event.key === 'Enter' || event.key === ' ') revealTerminalHeader()}}><span/></div>}
+        </section>}
         {active === 'files' && <ToolPlaceholder icon={Folder} title="File manager" text="Browse, upload, download, and organize files on your VPS." detail="Remote file access belum tersedia karena sesi SSH interaktif belum dibuat."/>}
         {active === 'monitoring' && <section className="monitoring-page">
           <div className="monitoring-server"><span>{current?.name || 'VPS'}</span><i className={current?.hostKeyTrusted ? 'monitoring-status online' : 'monitoring-status'}/></div>
@@ -314,7 +343,7 @@ export default function App() {
         {active === 'help' && <ToolPlaceholder icon={CircleHelp} title="Quick start" text="Your VPS management workspace." detail="Tambahkan VPS melalui tombol +. Verifikasi fingerprint host sebelum memakai koneksi SSH."/>}
       </div>
     </main>
-    {active !== 'monitoring' && <nav className="bottom-bubble-nav" aria-label="Navigasi utama">
+    {active !== 'monitoring' && active !== 'terminal' && <nav className="bottom-bubble-nav" aria-label="Navigasi utama">
       <button aria-label="VPS" title="VPS" className={active === 'servers' ? 'bubble-nav-item active' : 'bubble-nav-item'} onClick={() => navigateTo('servers')}><Server size={21} strokeWidth={2.1}/></button>
       <button aria-label="Tambah server" title="Tambah server" className={active === 'add' ? 'bubble-nav-item bubble-add-item active' : 'bubble-nav-item bubble-add-item'} onClick={() => navigateTo('add')}><Plus size={23} strokeWidth={2.1}/></button>
       <button aria-label="Info VPS" title="Info VPS" className={active === 'overview' ? 'bubble-nav-item active' : 'bubble-nav-item'} onClick={() => navigateTo('overview')}><Activity size={21} strokeWidth={2.1}/></button>
