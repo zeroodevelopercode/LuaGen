@@ -131,3 +131,16 @@ button:focus:not(:focus-visible){outline:none}
  .server-list-item{min-height:66px}
  .bottom-bubble-nav{z-index:999!important;bottom:calc(16px + env(safe-area-inset-bottom,0px))!important}
 }
+
+/* Persistent page identity bubble */
+.server-floating-header{position:relative;min-height:66px;width:min(1120px,calc(100% - 72px));margin:22px auto 0;padding:8px 13px;display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;border:1px solid #414958;border-radius:999px;background:rgba(32,36,44,.96);box-shadow:0 8px 26px #0005;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.server-header-icon{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:#303a4a;color:#dce6f7}
+.server-header-title{position:relative;height:24px;overflow:hidden;display:flex;align-items:center;justify-content:center;min-width:0}
+.server-header-title span{position:absolute;left:0;right:0;text-align:center;font:700 14px Manrope,sans-serif;letter-spacing:-.2px;color:#eef1f7;white-space:nowrap}
+.header-title-in{animation:headerTitleIn .34s cubic-bezier(.2,.75,.25,1) both}
+.header-title-out{animation:headerTitleOut .34s cubic-bezier(.2,.75,.25,1) both}
+@keyframes headerTitleIn{from{transform:translateY(115%);opacity:0}to{transform:translateY(0);opacity:1}}
+@keyframes headerTitleOut{from{transform:translateY(0);opacity:1}to{transform:translateY(-115%);opacity:0}}
+.server-header-right{width:44px;height:44px}
+@media(max-width:620px){.server-floating-header{width:calc(100% - 32px);min-height:62px;margin:14px auto 0;padding:7px 10px;grid-template-columns:44px minmax(0,1fr) 44px}.server-header-icon,.server-header-right{width:42px;height:42px}.server-header-title span{font-size:13px}.page-content{padding-top:22px}}
+@media(prefers-reduced-motion:reduce){.header-title-in,.header-title-out{animation:none}}
