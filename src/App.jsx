@@ -6,14 +6,14 @@ import { Terminal as XTerminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 import {
-  Activity, Bell, ChevronRight, CircleHelp, Cpu, Database, Folder, HardDrive,
+  Activity, Bell, ChevronRight, CircleHelp, Cpu, Database, Folder, HardDrive, Github,
   Plus, Power, Search, Server, Settings, ShieldCheck, Terminal, Wifi, X,
   MoreHorizontal, Gauge, Cloud, LockKeyhole, Eye, EyeOff, LogOut, LoaderCircle,
   Check, AlertCircle, Mail, ArrowRight, Info, Trash2, CalendarClock, KeyRound, Copy, Download, RefreshCw, Clock3, PackageCheck, Code2
 } from 'lucide-react'
 
 const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
-const APP_VERSION = import.meta.env.VITE_APP_VERSION || '0.1.0'
+const APP_VERSION = import.meta.env.VITE_APP_VERSION || '0.1.3'
 const nav = [
   { id: 'servers', label: 'VPS', icon: Server },
   { id: 'overview', label: 'Info VPS', icon: Activity }
@@ -99,7 +99,7 @@ function AddServer({ onAdd }) {
   </section>
 }
 
-function PageHeader({ title, icon: Icon, active, search, onSearchChange, toolsMenuOpen, toolsMenuClosing, onToggleTools, onNavigateTool, onDeleteServer, onEditServer, onBack, onInfo, onSecrets, onSignOut, onTerminalSwipe, onTerminalDrag, terminalDragX = 0, terminalDragging = false, terminalRevealSide = 'right', terminalReveal = false }) {
+function PageHeader({ title, icon: Icon, active, search, onSearchChange, toolsMenuOpen, toolsMenuClosing, onToggleTools, onNavigateTool, onDeleteServer, onEditServer, onBack, onInfo, onSecrets, onSignOut, onCloudConnect, onTerminalSwipe, onTerminalDrag, terminalDragX = 0, terminalDragging = false, terminalRevealSide = 'right', terminalReveal = false }) {
   const [shown, setShown] = useState(title)
   const [previous, setPrevious] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
@@ -124,7 +124,7 @@ function PageHeader({ title, icon: Icon, active, search, onSearchChange, toolsMe
         {previous && <span key={previous + '-out'} className="header-title-out">{previous}</span>}
         <span key={shown + '-in'} className="header-title-in">{shown}</span>
       </div>
-      {canSearch ? <button className="header-search-trigger" type="button" aria-label="Cari server" onClick={() => setSearchOpen(true)}><Search size={20}/></button> : canShowTools ? <button className={toolsMenuOpen ? 'header-tools-trigger is-open' : 'header-tools-trigger'} type="button" aria-label="Buka menu fitur VPS" aria-expanded={toolsMenuOpen} onClick={onToggleTools}><span/><span/><span/></button> : active === 'appInfo' ? <div className="app-info-header-actions"><button className="header-key-trigger" type="button" aria-label="Secret Library" title="Secret Library" onClick={onSecrets}><KeyRound size={20}/></button><button className="header-logout-trigger" type="button" aria-label="Logout" title="Logout" onClick={onSignOut}><LogOut size={19}/></button></div> : (isMonitoring || isTerminal || isCloudStudio) ? <div className="terminal-header-actions">{active === 'terminal' && <button className="terminal-info-trigger" type="button" aria-label="Info sesi" onClick={onInfo}><Info size={19}/></button>}<button className="monitoring-back" type="button" aria-label="Kembali" onClick={onBack}><ChevronRight size={21}/></button></div> : <span className="server-header-right" aria-hidden="true"/>}
+      {canSearch ? <button className="header-search-trigger" type="button" aria-label="Cari server" onClick={() => setSearchOpen(true)}><Search size={20}/></button> : canShowTools ? <button className={toolsMenuOpen ? 'header-tools-trigger is-open' : 'header-tools-trigger'} type="button" aria-label="Buka menu fitur VPS" aria-expanded={toolsMenuOpen} onClick={onToggleTools}><span/><span/><span/></button> : active === 'appInfo' ? <div className="app-info-header-actions"><button className="header-key-trigger" type="button" aria-label="Secret Library" title="Secret Library" onClick={onSecrets}><KeyRound size={20}/></button><button className="header-logout-trigger" type="button" aria-label="Logout" title="Logout" onClick={onSignOut}><LogOut size={19}/></button></div> : active === 'cloudStudio' ? <button className="cloud-connect-trigger" type="button" onClick={onCloudConnect}><Github size={16}/><span>Connect</span></button> : (isMonitoring || isTerminal) ? <div className="terminal-header-actions">{active === 'terminal' && <button className="terminal-info-trigger" type="button" aria-label="Info sesi" onClick={onInfo}><Info size={19}/></button>}<button className="monitoring-back" type="button" aria-label="Kembali" onClick={onBack}><ChevronRight size={21}/></button></div> : <span className="server-header-right" aria-hidden="true"/>}
     </div>
     {canSearch && <div className="server-header-search">
       <span className="header-search-icon"><Search size={20}/></span>
@@ -715,7 +715,7 @@ export default function App() {
 
   return <div className="app-shell">
     <main className="main-area">
-      {(active !== 'terminal' || !selectedTerminalSession || terminalHeaderVisible) && <PageHeader title={active === 'terminal' && terminalSessionOpen && selectedTerminalSession ? selectedTerminalSession.name : currentHeader.title} icon={Server} active={active === 'terminal' && !terminalSessionOpen ? 'terminal-list' : active} search={search} onSearchChange={setSearch} toolsMenuOpen={toolsMenuOpen} toolsMenuClosing={toolsMenuClosing} onToggleTools={toggleToolsMenu} onNavigateTool={navigateTo} onDeleteServer={openDeleteConfirmation} onEditServer={openEditConfiguration} onBack={active === 'terminal' ? (terminalSessionOpen ? closeTerminalSession : goBackFromMonitoring) : goBackFromMonitoring} onInfo={() => setTerminalInfoOpen(true)} onSecrets={() => setSecretLibraryOpen(true)} onSignOut={signOut} onTerminalSwipe={hideTerminalHeader} onTerminalDrag={dragTerminalHeader} terminalDragX={terminalHeaderDragX} terminalDragging={terminalHeaderDragging} terminalRevealSide={terminalRevealSide} terminalReveal={active === 'terminal' && !!selectedTerminalSession && terminalSessionOpen && terminalHeaderVisible}/>}
+      {(active !== 'terminal' || !selectedTerminalSession || terminalHeaderVisible) && <PageHeader title={active === 'terminal' && terminalSessionOpen && selectedTerminalSession ? selectedTerminalSession.name : currentHeader.title} icon={Server} active={active === 'terminal' && !terminalSessionOpen ? 'terminal-list' : active} search={search} onSearchChange={setSearch} toolsMenuOpen={toolsMenuOpen} toolsMenuClosing={toolsMenuClosing} onToggleTools={toggleToolsMenu} onNavigateTool={navigateTo} onDeleteServer={openDeleteConfirmation} onEditServer={openEditConfiguration} onBack={active === 'terminal' ? (terminalSessionOpen ? closeTerminalSession : goBackFromMonitoring) : goBackFromMonitoring} onInfo={() => setTerminalInfoOpen(true)} onSecrets={() => setSecretLibraryOpen(true)} onSignOut={signOut} onCloudConnect={() => window.open('https://github.com/apps/vpsx-cloud-studio/installations/new', '_blank', 'noopener,noreferrer')} onTerminalSwipe={hideTerminalHeader} onTerminalDrag={dragTerminalHeader} terminalDragX={terminalHeaderDragX} terminalDragging={terminalHeaderDragging} terminalRevealSide={terminalRevealSide} terminalReveal={active === 'terminal' && !!selectedTerminalSession && terminalSessionOpen && terminalHeaderVisible}/>}
       <div className="page-content page-transition" key={active}>
         {active === 'overview' && <>
           {current ? <>
@@ -736,7 +736,7 @@ export default function App() {
           </> : <Empty onAdd={() => setActive('add')}/>}
         </>}
         {active === 'add' && <AddServer onAdd={addServer}/>}
-        {active === 'cloudStudio' && <CloudStudio onBack={() => setActive('servers')}/> }
+        {active === 'cloudStudio' && <CloudStudio token={token}/> }
         {active === 'appInfo' && <AppInfo servers={servers} currentVersion={APP_VERSION} release={release} releaseError={releaseError} onUpdate={() => setUpdateSheetOpen(true)}/>}
         {active === 'servers' && <>
           <div className="server-list-layout"><aside className="server-list-sidebar"><div className="server-list-label">SERVER LIST</div>{filtered.map(server => <button key={server.id} className={selected === server.id ? 'server-list-item selected' : 'server-list-item'} onClick={() => {setSelected(server.id);setActive('overview')}}><span className="server-card-icon"><Server size={19}/></span><span className="server-list-copy"><strong>{server.name}</strong><small>{server.host}</small><small className="server-list-status">{server.status}</small></span><ChevronRight size={17}/></button>)}{!filtered.length && <div className="server-list-empty">{search ? 'Server tidak ditemukan.' : 'Belum ada server. Tekan + untuk menambahkan VPS.'}</div>}</aside><section className="server-list-placeholder"><Server size={27}/><strong>Pilih server VPS</strong><span>Pilih salah satu server di sebelah kiri untuk membuka Info VPS.</span></section></div>
