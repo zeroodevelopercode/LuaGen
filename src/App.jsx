@@ -54,15 +54,13 @@ function AuthScreen({ onAuthenticated }) {
   return <main className="auth-screen">
     <form className="auth-panel" onSubmit={submit}>
       <div className="auth-mark"><Server size={25}/></div>
-      <span className="auth-eyebrow">VPS PLACER WORKSPACE</span>
-      <h1>{mode === 'login' ? 'Selamat datang kembali' : 'Buat workspace'}</h1>
-      <p>{mode === 'login' ? 'Masuk untuk mengakses daftar VPS milikmu.' : 'Buat akun untuk menyimpan dan mengelola server secara pribadi.'}</p>
+      <h1>{mode === 'login' ? 'Selamat datang kembali' : 'Buat akun'}</h1>
+      <p>{mode === 'login' ? 'Masuk untuk mengakses daftar VPS milikmu.' : 'Daftar untuk mulai mengelola server secara pribadi.'}</p>
       <label>Email<input type="email" autoComplete="email" required placeholder="nama@email.com" value={email} onChange={e => setEmail(e.target.value)}/></label>
       <label>Password akun<div className="auth-password"><input type={showPassword ? 'text' : 'password'} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={10} required placeholder="Minimal 10 karakter" value={password} onChange={e => setPassword(e.target.value)}/><button type="button" onClick={() => setShowPassword(v => !v)} aria-label="Tampilkan atau sembunyikan password">{showPassword ? <EyeOff size={17}/> : <Eye size={17}/>}</button></div></label>
       {error && <div className="auth-error"><AlertCircle size={16}/>{error}</div>}
       <button className="btn primary auth-submit" disabled={busy}>{busy ? <LoaderCircle size={17} className="spin"/> : <LockKeyhole size={16}/>} {busy ? 'Memproses...' : mode === 'login' ? 'Masuk' : 'Buat akun'}</button>
-      <button className="auth-switch" type="button" onClick={() => {setMode(v => v === 'login' ? 'register' : 'login');setError('')}}>{mode === 'login' ? 'Belum punya akun? Buat workspace' : 'Sudah punya akun? Masuk'}</button>
-      <div className="auth-security"><ShieldCheck size={15}/> Password akun di-hash di backend. Password SSH dienkripsi dan tidak pernah ditampilkan kembali.</div>
+      <button className="auth-switch" type="button" onClick={() => {setMode(v => v === 'login' ? 'register' : 'login');setError('')}}>{mode === 'login' ? 'Belum punya akun? Daftar' : 'Sudah punya akun? Masuk'}</button>
     </form>
   </main>
 }
