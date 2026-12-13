@@ -815,3 +815,17 @@ button.update-sheet-download:disabled{opacity:.72;cursor:default}
 .terminal-selection-actions{position:absolute;z-index:12;left:50%;bottom:calc(56px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:flex;gap:7px;padding:6px;border:1px solid #566174;border-radius:11px;background:#f4f6fa;box-shadow:0 8px 24px #0009}
 .terminal-selection-actions button{display:flex;align-items:center;gap:6px;min-height:34px;padding:0 12px;border:0;border-radius:7px;background:#202938;color:#fff;font:700 11px Manrope,sans-serif}
 @media(max-width:620px){.terminal-keybar{gap:4px;padding:6px 4px}.terminal-keybar button{min-width:31px;height:33px;padding:0 6px}.xterm-host{padding-bottom:58px}}
+
+
+/* Keep terminal controls clear of the Android IME */
+.live-terminal-wrap{--terminal-keyboard-inset:0px;will-change:transform}
+.terminal-keybar{bottom:calc(var(--terminal-keyboard-inset,0px) + 8px + env(safe-area-inset-bottom,0px));z-index:30}
+.terminal-selection-actions{bottom:calc(var(--terminal-keyboard-inset,0px) + 56px + env(safe-area-inset-bottom,0px));z-index:31}
+.xterm-host .xterm{font-size:11px}
+.xterm-host .xterm-rows{font-size:11px;line-height:1.2}
+@media(max-width:620px){
+ .terminal-keybar{gap:3px;padding:5px 4px}
+ .terminal-keybar button{min-width:29px;height:30px;padding:0 5px;font-size:10px}
+ .terminal-keybar button:nth-child(n+5){font-size:8px}
+ .terminal-selection-actions button{min-height:30px;padding:0 10px;font-size:10px}
+}
