@@ -327,6 +327,54 @@ const server = http.createServer(async (req, res) => {
     const user = findSession(req)
     if (!user) return send(res, 401, { error: 'Sesi berakhir. Silakan masuk kembali.' })
 
+    if (req.method === 'POST' && url.pathname === '/api/terminal/poweroff') {
+      const body = await readBody(req)
+      const serverId = String(body.serverId || '')
+      const sessionId = String(body.sessionId || '')
+      if (!/^[0-9a-f-]{36}$/i.test(serverId) || !/^session-[a-zA-Z0-9-]{1,80}$/.test(sessionId)) return send(res, 400, { error: 'Identitas sesi terminal tidak valid.' })
+      const record = store.servers.find(item => item.id === serverId && item.userId === user.id)
+      if (!record) return send(res, 404, { error: 'Server tidak ditemukan.' })
+      if (!record.hostKeyFingerprint) return send(res, 409, { error: 'Verifikasi host key VPS terlebih dahulu.' })
+      const tmuxSession = 'vpsx_' + createHash('sha256').update(user.id + ':' + serverId + ':' + sessionId).digest('hex').slice(0, 24)
+      await new Promise((resolve, reject) => {
+        const client = new Client()
+        let output = ''
+        let settled = false
+        const finish = error => {
+          if (settled) return
+          settled = true
+          clearTimeout(timer)
+          client.end()
+          error ? reject(error) : resolve()
+        }
+        const timer = setTimeout(() => finish(new Error('Timeout saat mematikan session di VPS.')), 20000)
+        client.once('error', finish)
+        client.once('ready', () => {
+          client.exec('tmux kill-session -t ' + tmuxSession, (error, stream) => {
+            if (error) return finish(error)
+            stream.on('data', chunk => { output += chunk.toString() })
+            stream.stderr.on('data', chunk => { output += chunk.toString() })
+            stream.once('close', code => {
+              if (code === 0 || /no server running|no current session/i.test(output)) return finish(null)
+              finish(new Error(/tmux:.*(not found|command not found)/i.test(output) ? 'tmux belum terpasang di VPS tujuan.' : 'Session tidak dapat dimatikan: ' + output.trim().slice(0, 140)))
+            })
+          })
+        })
+        resolvePublicHost(record.host).then(host => client.connect({
+          host, port: record.port, username: record.username, password: decryptSecret(record.secret), readyTimeout: 20000,
+          hostVerifier: key => {
+            const fingerprint = createHash('sha256').update(key).digest('base64')
+            const expected = Buffer.from(record.hostKeyFingerprint || '')
+            const actual = Buffer.from(fingerprint)
+            return expected.length === actual.length && timingSafeEqual(expected, actual)
+          }
+        })).catch(finish)
+      })
+      const active = activeTerminalSockets.get(user.id + ':' + sessionId)
+      if (active) { try { active.ws.close(1000, 'Session powered off') } catch {}; active.cleanup() }
+      return send(res, 200, { ok: true, poweredOff: true })
+    }
+
     if (req.method === 'POST' && url.pathname === '/api/terminal/ticket') {
       const body = await readBody(req)
       const serverId = String(body.serverId || '')
@@ -527,17 +575,22 @@ websocketServer.on('connection', (ws, req, grant) => {
     if (ws.readyState === 1) ws.close(1011, 'Koneksi SSH gagal')
   })
   client.on('ready', () => {
-    client.shell({ term: 'xterm-256color', cols: 100, rows: 30 }, (error, shell) => {
+    const tmuxSession = 'vpsx_' + createHash('sha256').update(grant.userId + ':' + grant.serverId + ':' + grant.sessionId).digest('hex').slice(0, 24)
+    client.exec('tmux new-session -A -s ' + tmuxSession, { pty: { term: 'xterm-256color', cols: 100, rows: 30 } }, (error, shell) => {
       if (error) {
-        if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'error', message: 'Tidak dapat membuka shell SSH.' }))
+        if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'error', message: 'Tidak dapat membuka tmux. Pastikan tmux sudah terpasang di VPS tujuan.' }))
         cleanup()
-        if (ws.readyState === 1) ws.close(1011, 'Shell SSH gagal')
+        if (ws.readyState === 1) ws.close(1011, 'tmux tidak tersedia')
         return
       }
       stream = shell
       shell.on('data', data => { if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'output', data: data.toString('base64') })) })
-      shell.on('close', () => { if (ws.readyState === 1) ws.close(1000, 'Shell ditutup'); cleanup() })
-      if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'ready', username: record.username }))
+      shell.stderr.on('data', data => {
+        const message = data.toString()
+        if (/tmux:.*(not found|command not found)/i.test(message) && ws.readyState === 1) ws.send(JSON.stringify({ type: 'error', message: 'tmux belum terpasang di VPS tujuan. Pasang tmux terlebih dahulu, lalu buka session lagi.' }))
+      })
+      shell.on('close', () => { if (ws.readyState === 1) ws.close(1000, 'tmux client detached'); cleanup() })
+      if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'ready', username: record.username, persistent: true }))
     })
   })
   ws.on('message', raw => {
