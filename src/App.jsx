@@ -6,10 +6,11 @@ import {
   Activity, Bell, ChevronRight, CircleHelp, Cpu, Database, Folder, HardDrive,
   Plus, Power, Search, Server, Settings, ShieldCheck, Terminal, Wifi, X,
   MoreHorizontal, Gauge, Cloud, LockKeyhole, Eye, EyeOff, LogOut, LoaderCircle,
-  Check, AlertCircle, Mail, ArrowRight, Info, Trash2
+  Check, AlertCircle, Mail, ArrowRight, Info, Trash2, CalendarClock, KeyRound, Copy, Download, RefreshCw, Clock3, PackageCheck
 } from 'lucide-react'
 
 const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
+const APP_VERSION = import.meta.env.VITE_APP_VERSION || '0.1.0'
 const nav = [
   { id: 'servers', label: 'VPS', icon: Server },
   { id: 'overview', label: 'Info VPS', icon: Activity }
@@ -53,7 +54,7 @@ function AuthScreen({ onAuthenticated }) {
   }
   return <main className="auth-screen">
     <form className="auth-panel" onSubmit={submit}>
-      <div className="auth-mark"><Server size={25}/></div>
+      <div className="auth-mark"><img src="/vpsx-icon.svg" alt="VpsX"/></div>
       <h1>{mode === 'login' ? 'Selamat datang kembali' : 'Buat akun'}</h1>
       <p>{mode === 'login' ? 'Masuk untuk mengakses daftar VPS milikmu.' : 'Daftar untuk mulai mengelola server secara pribadi.'}</p>
       <label>Email<input type="email" autoComplete="email" required placeholder="nama@email.com" value={email} onChange={e => setEmail(e.target.value)}/></label>
@@ -66,7 +67,7 @@ function AuthScreen({ onAuthenticated }) {
 }
 
 function AddServer({ onAdd }) {
-  const [form, setForm] = useState({ name: '', host: '', port: '22', username: 'root', secret: '' })
+  const [form, setForm] = useState({ name: '', host: '', port: '22', username: 'root', secret: '', expiresAt: '' })
   const [showSecret, setShowSecret] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -76,7 +77,7 @@ function AddServer({ onAdd }) {
     setBusy(true)
     setError('')
     try {
-      await onAdd({ name: form.name, host: form.host, port: Number(form.port), username: form.username, password: form.secret })
+      await onAdd({ name: form.name, host: form.host, port: Number(form.port), username: form.username, password: form.secret, expiresAt: form.expiresAt || null })
     } catch (err) {
       setError(err.message)
     } finally {
@@ -88,6 +89,7 @@ function AddServer({ onAdd }) {
       <label>Nama server<input required maxLength={80} placeholder="Contoh: VPS Production" value={form.name} onChange={e => update('name', e.target.value)}/></label>
       <div className="field-row"><label>IP address / Host<input required inputMode="url" placeholder="203.0.113.10" value={form.host} onChange={e => update('host', e.target.value)}/></label><label className="port-field">Port<input required type="number" min="1" max="65535" value={form.port} onChange={e => update('port', e.target.value)}/></label></div>
       <label>SSH username<input required autoCapitalize="none" autoComplete="username" placeholder="root" value={form.username} onChange={e => update('username', e.target.value)}/></label>
+      <label>Masa aktif / tanggal expired <span className="edit-vps-optional">(opsional)</span><input type="date" value={form.expiresAt} onChange={e => update('expiresAt', e.target.value)}/></label>
       <label>SSH password<div className="password-input-wrap"><input required type={showSecret ? 'text' : 'password'} autoComplete="new-password" placeholder="Masukkan SSH password" value={form.secret} onChange={e => update('secret', e.target.value)}/><button type="button" className="password-toggle" aria-label={showSecret ? 'Sembunyikan password' : 'Tampilkan password'} onClick={() => setShowSecret(value => !value)}>{showSecret ? <EyeOff size={17}/> : <Eye size={17}/>}</button></div></label>
       {error && <div className="auth-error"><AlertCircle size={16}/>{error}</div>}
       <div className="security-note"><LockKeyhole size={16}/><span>Password dikirim melalui HTTPS dan dienkripsi di backend. Password tidak disimpan di perangkat ini.</span></div>
@@ -115,7 +117,7 @@ function PageHeader({ title, icon: Icon, active, search, onSearchChange, toolsMe
   const touchStart = useRef(null)
   return <header style={terminalReveal ? { transform: `translate3d(${terminalDragging ? terminalDragX : 0}px,0,0)`, transition: terminalDragging ? 'none' : undefined, animation: terminalDragging ? 'none' : undefined } : undefined} className={`server-floating-header${searchOpen && canSearch ? ' header-search-open' : ''}${terminalReveal ? ' terminal-header-reveal terminal-header-from-' + terminalRevealSide : ''}`} onTouchStart={event => { if (isTerminal) { touchStart.current = { x: event.touches[0].clientX, y: event.touches[0].clientY }; onTerminalDrag?.('start', 0) } }} onTouchMove={event => { if (!isTerminal || !touchStart.current) return; const dx = event.touches[0].clientX - touchStart.current.x; const dy = event.touches[0].clientY - touchStart.current.y; if (Math.abs(dx) > Math.abs(dy) * 1.1) onTerminalDrag?.('move', dx) }} onTouchEnd={event => { if (!isTerminal || !touchStart.current) return; const dx = event.changedTouches[0].clientX - touchStart.current.x; const dy = event.changedTouches[0].clientY - touchStart.current.y; if (Math.abs(dx) > 58 && Math.abs(dx) > Math.abs(dy) * 1.15) onTerminalSwipe?.(dx > 0 ? 'right' : 'left'); onTerminalDrag?.('end', dx); touchStart.current = null }}>
     <div className="server-header-default">
-      <span className="server-header-icon"><Icon size={21} strokeWidth={2}/></span>
+      <span className="server-header-icon">{active === 'appInfo' ? <img src="/vpsx-icon.svg" alt="VpsX"/> : <Icon size={21} strokeWidth={2}/>}</span>
       <div className="server-header-title" aria-live="polite">
         {previous && <span key={previous + '-out'} className="header-title-out">{previous}</span>}
         <span key={shown + '-in'} className="header-title-in">{shown}</span>
@@ -223,7 +225,7 @@ function LiveTerminal({ token, serverId, sessionId, themeName, fontSize, onTheme
 }
 
 function EditServer({ server, onSave, onClose }) {
-  const [form, setForm] = useState({ name: server.name || '', host: server.host || '', port: String(server.port || 22), username: server.username || 'root', secret: '' })
+  const [form, setForm] = useState({ name: server.name || '', host: server.host || '', port: String(server.port || 22), username: server.username || 'root', secret: '', expiresAt: server.expiresAt ? new Date(server.expiresAt).toISOString().slice(0,10) : '' })
   const [showSecret, setShowSecret] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -233,7 +235,7 @@ function EditServer({ server, onSave, onClose }) {
     setBusy(true)
     setError('')
     try {
-      await onSave({ name: form.name, host: form.host, port: Number(form.port), username: form.username, ...(form.secret ? { password: form.secret } : {}) })
+      await onSave({ name: form.name, host: form.host, port: Number(form.port), username: form.username, expiresAt: form.expiresAt || null, ...(form.secret ? { password: form.secret } : {}) })
     } catch (err) {
       setError(err.message || 'Gagal memperbarui konfigurasi.')
     } finally {
@@ -251,6 +253,7 @@ function EditServer({ server, onSave, onClose }) {
         <label className="terminal-session-name-field">Port<input required type="number" min="1" max="65535" value={form.port} onChange={event => update('port', event.target.value)}/></label>
         <label className="terminal-session-name-field">SSH username<input required autoCapitalize="none" autoComplete="username" maxLength={80} value={form.username} onChange={event => update('username', event.target.value)}/></label>
       </div>
+      <label className="terminal-session-name-field">Tanggal expired <span className="edit-vps-optional">(opsional)</span><input type="date" value={form.expiresAt} onChange={event => update('expiresAt', event.target.value)}/></label>
       <label className="terminal-session-name-field">Password baru <span className="edit-vps-optional">(opsional)</span><span className="edit-vps-password"><input type={showSecret ? 'text' : 'password'} autoComplete="new-password" maxLength={4096} placeholder="Kosongkan jika tidak berubah" value={form.secret} onChange={event => update('secret', event.target.value)}/><button type="button" aria-label={showSecret ? 'Sembunyikan password' : 'Tampilkan password'} onClick={() => setShowSecret(value => !value)}>{showSecret ? <EyeOff size={17}/> : <Eye size={17}/>}</button></span></label>
       <div className="security-note"><LockKeyhole size={15}/><span>Password baru dienkripsi di backend. Password lama tidak ditampilkan.</span></div>
       {error && <div className="auth-error"><AlertCircle size={16}/>{error}</div>}
@@ -259,6 +262,11 @@ function EditServer({ server, onSave, onClose }) {
   </div>
 }
 
+
+function appServerState(server){if(server.expiresAt&&Date.parse(server.expiresAt)<Date.now())return{key:'expired',label:'Expired'};if(/failed|offline|disconnected/i.test(server.status||''))return{key:'offline',label:'Offline'};if(!server.lastConnectedAt)return{key:'idle',label:'Belum pernah aktif'};const days=(Date.now()-Date.parse(server.lastConnectedAt))/86400000;if(days>=3)return{key:'unused',label:'Tidak digunakan 3+ hari'};if(days>=1)return{key:'idle',label:'Idle'};return{key:'active',label:'Aktif baru-baru ini'}}
+function AppInfo({servers,currentVersion,release,releaseError,onSecrets,onUpdate}){const counts=servers.reduce((a,v)=>{const k=appServerState(v).key;a[k]=(a[k]||0)+1;return a},{});const ver=release?.name?.match(/v?\d+\.\d+\.\d+/i)?.[0]?.replace(/^v/i,'')||'';const newer=ver&&ver.localeCompare(currentVersion,undefined,{numeric:true})>0;const rows=[['active','Aktif',Activity],['idle','Idle',Clock3],['unused','Tidak digunakan 3+ hari',CalendarClock],['offline','Offline',Wifi],['expired','Expired',AlertCircle]];return <section className="app-info-page"><div className="app-info-brand"><img src="/vpsx-icon.svg" alt="VpsX"/><div><strong>VpsX</strong><span>Server workspace</span></div><span className="app-version-pill">v{currentVersion}</span></div><div className="app-info-section"><div className="app-info-section-head"><div><h2>Status server</h2><p>Aktivitas koneksi terakhir dan masa aktif VPS.</p></div><Server size={19}/></div><div className="app-info-counts">{rows.map(([key,label,Icon])=><div className="app-info-count" key={key}><span><Icon size={15}/>{label}</span><strong>{counts[key]||0}</strong></div>)}</div><div className="app-info-server-list">{servers.length?servers.map(v=>{const st=appServerState(v);return <div className="app-info-server" key={v.id}><div><strong>{v.name}</strong><small>{v.lastConnectedAt?'Terakhir terhubung '+new Date(v.lastConnectedAt).toLocaleString('id-ID'):'Belum ada riwayat koneksi'}{v.expiresAt?' · Expired '+new Date(v.expiresAt).toLocaleDateString('id-ID'):''}</small></div><span className={'app-state '+st.key}>{st.label}</span></div>}):<p>Belum ada server tersimpan.</p>}</div><p className="app-info-footnote">Idle dihitung dari riwayat koneksi SSH VpsX, bukan penggunaan CPU. Tanggal expired diisi di konfigurasi VPS.</p></div><div className="app-info-section"><div className="app-info-section-head"><div><h2>Secret Library</h2><p>IP, username, port, dan password SSH terenkripsi.</p></div><LockKeyhole size={19}/></div><button className="app-info-action" onClick={onSecrets}><KeyRound size={17}/> Buka Secret Library <ChevronRight size={17}/></button></div><div className="app-info-section"><div className="app-info-section-head"><div><h2>Pembaruan aplikasi</h2><p>{release?(newer?'Versi baru tersedia.':'Aplikasi sudah terbaru.') : releaseError||'Memeriksa pembaruan...'}</p></div><PackageCheck size={19}/></div><div className="app-update-meta"><div><span>Versi terpasang</span><strong>v{currentVersion}</strong></div><div><span>Versi terbaru</span><strong>{ver?'v'+ver:release?.name||'Belum tersedia'}</strong></div><div><span>Status</span><strong>{newer?'Update tersedia':release?'Terbaru':'Belum diketahui'}</strong></div></div>{release?.published_at&&<small className="app-release-date">Rilis: {new Date(release.published_at).toLocaleString('id-ID')}</small>}<button className="app-info-action" onClick={onUpdate}><Download size={17}/> Detail update <ChevronRight size={17}/></button></div></section>}
+function SecretLibrary({token,onClose}){const[password,setPassword]=useState(''),[items,setItems]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[show,setShow]=useState({});const unlock=async e=>{e.preventDefault();setBusy(true);setError('');try{const d=await apiRequest('/api/secrets/unlock',{token,method:'POST',body:JSON.stringify({password})});setItems(d.secrets||[]);setPassword('')}catch(x){setError(x.message)}finally{setBusy(false)}};return <div className="terminal-info-backdrop secret-library-backdrop" onClick={onClose}><section className="terminal-info-modal secret-library-modal" role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}><div className="terminal-info-heading"><span className="terminal-info-symbol"><LockKeyhole size={19}/></span><button onClick={onClose}><X size={18}/></button></div><h2>Secret Library</h2><p className="terminal-info-subtitle">Verifikasi password akun untuk membuka kredensial.</p>{!items?<form onSubmit={unlock}><label className="terminal-session-name-field">Password akun<input type="password" required value={password} onChange={e=>setPassword(e.target.value)}/></label>{error&&<p className="secret-library-error">{error}</p>}<button className="terminal-create-submit" disabled={busy}>{busy?'Memverifikasi...':'Verifikasi & buka'}</button></form>:<div className="secret-library-list">{items.map(v=><div className="secret-library-item" key={v.id}><strong>{v.name}</strong><span>IP / Host: {v.host}:{v.port}</span><span>Username: {v.username}</span><div className="secret-password-row"><code>{show[v.id]?v.password:'••••••••••••'}</code><button onClick={()=>setShow(x=>({...x,[v.id]:!x[v.id]}))}>{show[v.id]?<EyeOff size={16}/>:<Eye size={16}/>}</button><button onClick={()=>navigator.clipboard?.writeText(v.password)}><Copy size={16}/></button></div></div>)}</div>}<button className="terminal-info-close" onClick={onClose}>Tutup</button></section></div>}
+function UpdateSheet({release,currentVersion,onClose}){const ver=release?.name?.match(/v?\d+\.\d+\.\d+/i)?.[0]?.replace(/^v/i,'')||'';const newer=ver&&ver.localeCompare(currentVersion,undefined,{numeric:true})>0;const apk=release?.assets?.find(x=>/\.apk$/i.test(x.name));return <div className="update-sheet-backdrop" onClick={onClose}><section className="update-sheet" role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}><div className="update-sheet-handle"/><div className="update-sheet-head"><span><RefreshCw size={18}/></span><button onClick={onClose}><X size={19}/></button></div><h2>{newer?'Update VpsX tersedia':'Informasi versi VpsX'}</h2><p>{newer?'Versi baru siap diunduh. Kamu tetap bisa menutup panel dan memperbarui nanti.':'Belum ada versi lebih baru yang terdeteksi.'}</p><div className="update-sheet-details"><div><span>Versi saat ini</span><strong>v{currentVersion}</strong></div><div><span>Versi terbaru</span><strong>{ver?'v'+ver:release?.name||'Belum tersedia'}</strong></div><div><span>Status</span><strong>{newer?'Update tersedia':release?'Sudah terbaru':'Belum diketahui'}</strong></div><div><span>Tanggal rilis</span><strong>{release?.published_at?new Date(release.published_at).toLocaleDateString('id-ID'):'—'}</strong></div></div>{release?.body&&<div className="update-sheet-notes"><strong>Catatan pembaruan</strong><p>{release.body}</p></div>}{apk?<a className="update-sheet-download" href={apk.browser_download_url} target="_blank" rel="noreferrer"><Download size={17}/> Unduh APK <ChevronRight size={17}/></a>:<p>File APK belum tersedia pada rilis ini.</p>}<small className="update-sheet-note">Pemasangan APK tetap memerlukan konfirmasi Android.</small></section></div>}
 export default function App() {
   const [token, setToken] = useState(() => localStorage.getItem('vps_placer_session') || '')
   const [user, setUser] = useState(null)
@@ -295,6 +303,10 @@ export default function App() {
   const [metrics, setMetrics] = useState(null)
   const [metricHistory, setMetricHistory] = useState({ cpu: [], memory: [], disk: [], network: [] })
   const [metricsError, setMetricsError] = useState('')
+  const [secretLibraryOpen, setSecretLibraryOpen] = useState(false)
+  const [updateSheetOpen, setUpdateSheetOpen] = useState(false)
+  const [release, setRelease] = useState(null)
+  const [releaseError, setReleaseError] = useState('')
   const terminalDragStart = useRef(null)
   const menuTimer = useRef(null)
   const previousPage = useRef('overview')
@@ -409,6 +421,7 @@ export default function App() {
 
   useEffect(() => {
     let live = true
+    fetch('https://api.github.com/repos/zeroodevelopercode/LuaGen/releases/tags/vpsx-latest', { headers: { Accept: 'application/vnd.github+json' } }).then(x => { if (!x.ok) throw new Error('Informasi rilis belum tersedia.'); return x.json() }).then(x => { if (live) setRelease(x) }).catch(x => { if (live) setReleaseError(x.message) })
     if (!token) { setAuthChecked(true); return }
     Promise.all([
       apiRequest('/api/auth/me', { token }),
@@ -521,7 +534,7 @@ export default function App() {
 
   const filtered = useMemo(() => servers.filter(server => server.name.toLowerCase().includes(search.toLowerCase()) || server.host.toLowerCase().includes(search.toLowerCase())), [servers, search])
   const headerMeta = {
-    servers: { title: 'Server' }, add: { title: 'Add VPS' }, overview: { title: 'Info VPS' },
+    servers: { title: 'Server' }, add: { title: 'Add VPS' }, overview: { title: 'Info VPS' }, appInfo: { title: 'Info App' },
     terminal: { title: 'Terminal' }, files: { title: 'File Manager' }, monitoring: { title: 'Monitoring' },
     notifications: { title: 'Notifications' }, settings: { title: 'Settings' }, help: { title: 'Quick Start' }
   }
@@ -554,6 +567,7 @@ export default function App() {
           </> : <Empty onAdd={() => setActive('add')}/>}
         </>}
         {active === 'add' && <AddServer onAdd={addServer}/>}
+        {active === 'appInfo' && <AppInfo servers={servers} currentVersion={APP_VERSION} release={release} releaseError={releaseError} onSecrets={() => setSecretLibraryOpen(true)} onUpdate={() => setUpdateSheetOpen(true)}/>}
         {active === 'servers' && <>
           <div className="server-list-layout"><aside className="server-list-sidebar"><div className="server-list-label">SERVER LIST</div>{filtered.map(server => <button key={server.id} className={selected === server.id ? 'server-list-item selected' : 'server-list-item'} onClick={() => {setSelected(server.id);setActive('overview')}}><span className="server-card-icon"><Server size={19}/></span><span className="server-list-copy"><strong>{server.name}</strong><small>{server.host}</small><small className="server-list-status">{server.status}</small></span><ChevronRight size={17}/></button>)}{!filtered.length && <div className="server-list-empty">{search ? 'Server tidak ditemukan.' : 'Belum ada server. Tekan + untuk menambahkan VPS.'}</div>}</aside><section className="server-list-placeholder"><Server size={27}/><strong>Pilih server VPS</strong><span>Pilih salah satu server di sebelah kiri untuk membuka Info VPS.</span></section></div>
         </>}
@@ -585,6 +599,7 @@ export default function App() {
       <button aria-label="VPS" title="VPS" className={active === 'servers' ? 'bubble-nav-item active' : 'bubble-nav-item'} onClick={() => navigateTo('servers')}><Server size={21} strokeWidth={2.1}/></button>
       <button aria-label="Tambah server" title="Tambah server" className={active === 'add' ? 'bubble-nav-item bubble-add-item active' : 'bubble-nav-item bubble-add-item'} onClick={() => navigateTo('add')}><Plus size={23} strokeWidth={2.1}/></button>
       <button aria-label="Info VPS" title="Info VPS" className={active === 'overview' ? 'bubble-nav-item active' : 'bubble-nav-item'} onClick={() => navigateTo('overview')}><Activity size={21} strokeWidth={2.1}/></button>
+      <button aria-label="Info App" title="Info App" className={active === 'appInfo' ? 'bubble-nav-item active' : 'bubble-nav-item'} onClick={() => navigateTo('appInfo')}><Info size={21} strokeWidth={2.1}/></button>
     </nav>}
     {active === 'terminal' && selectedTerminalSession && terminalInfoOpen && <div className="terminal-info-backdrop" role="presentation" onClick={() => setTerminalInfoOpen(false)}><section className="terminal-info-modal" role="dialog" aria-modal="true" aria-labelledby="terminal-info-title" onClick={event => event.stopPropagation()}>
       <div className="terminal-info-heading"><span className="terminal-info-symbol"><Info size={19}/></span><button type="button" aria-label="Tutup info sesi" onClick={() => setTerminalInfoOpen(false)}><X size={18}/></button></div>
@@ -595,6 +610,8 @@ export default function App() {
     {addSessionOpen && <div className="terminal-info-backdrop" role="presentation" onClick={() => setAddSessionOpen(false)}><form className="terminal-info-modal terminal-create-modal" role="dialog" aria-modal="true" aria-labelledby="terminal-create-title" onSubmit={event => {event.preventDefault();createTerminalSession()}} onClick={event => event.stopPropagation()}><div className="terminal-info-heading"><span className="terminal-info-symbol"><Terminal size={19}/></span><button type="button" aria-label="Tutup" onClick={() => setAddSessionOpen(false)}><X size={18}/></button></div><h2 id="terminal-create-title">Buat session</h2><p className="terminal-info-subtitle">Masukkan nama untuk pekerjaan yang akan dijalankan.</p><label className="terminal-session-name-field">Nama session<input autoFocus required maxLength={60} placeholder="Contoh: Setup server" value={newSessionName} onChange={event => setNewSessionName(event.target.value)}/></label><div className="terminal-create-actions"><button className="terminal-info-close" type="button" onClick={() => setAddSessionOpen(false)}>Batal</button><button className="terminal-create-submit" type="submit"><Plus size={15}/> Buat session</button></div></form></div>}
     {editConfigOpen && current && <EditServer key={current.id} server={current} onSave={updateCurrentServer} onClose={() => setEditConfigOpen(false)}/>}
     {deleteConfirmOpen && current && <div className="terminal-info-backdrop delete-vps-backdrop" role="presentation" onClick={() => {if (!deleteBusy) setDeleteConfirmOpen(false)}}><form className="terminal-info-modal delete-vps-modal" role="dialog" aria-modal="true" aria-labelledby="delete-vps-title" onSubmit={event => {event.preventDefault();deleteCurrentServer()}} onClick={event => event.stopPropagation()}><div className="terminal-info-heading"><span className="delete-vps-symbol"><Trash2 size={20}/></span><button type="button" aria-label="Tutup konfirmasi" disabled={deleteBusy} onClick={() => setDeleteConfirmOpen(false)}><X size={18}/></button></div><h2 id="delete-vps-title">Hapus VPS?</h2><p className="terminal-info-subtitle">VPS <strong>{current.name}</strong> akan dihapus dari workspace VpsX, termasuk data koneksi yang tersimpan. Server fisik di provider tidak akan dimatikan atau dihancurkan.</p><div className="delete-vps-warning"><AlertCircle size={16}/><span>Tindakan ini tidak dapat dibatalkan dari VpsX.</span></div><label className="terminal-session-name-field">Ketik <strong>{current.name}</strong> untuk verifikasi<input autoFocus autoComplete="off" spellCheck="false" maxLength="80" placeholder="Nama VPS" value={deleteVerifyName} onChange={event => setDeleteVerifyName(event.target.value)}/></label>{deleteError && <p className="delete-vps-error">{deleteError}</p>}<div className="terminal-create-actions"><button className="terminal-info-close" type="button" disabled={deleteBusy} onClick={() => setDeleteConfirmOpen(false)}>Batal</button><button className="delete-vps-submit" type="submit" disabled={deleteBusy || deleteVerifyName.trim() !== current.name}>{deleteBusy ? <LoaderCircle size={15} className="spin"/> : <Trash2 size={15}/>} {deleteBusy ? 'Menghapus...' : 'Hapus VPS'}</button></div></form></div>}
+    {secretLibraryOpen && <SecretLibrary token={token} onClose={() => setSecretLibraryOpen(false)}/>}
+    {updateSheetOpen && <UpdateSheet release={release} currentVersion={APP_VERSION} onClose={() => setUpdateSheetOpen(false)}/>}
     {notice && <div className="alert-backdrop" role="presentation" onClick={() => {setNotice('');setFingerprint('')}}><section className="alert-card" role="dialog" aria-modal="true" onClick={event => event.stopPropagation()}><div className={fingerprint ? 'alert-symbol warning' : /berhasil|disimpan|terverifikasi/i.test(notice) ? 'alert-symbol success' : 'alert-symbol error'}>{fingerprint ? <ShieldCheck size={25}/> : /berhasil|disimpan|terverifikasi/i.test(notice) ? <Check size={25}/> : <AlertCircle size={25}/>}</div><p>{notice}</p>{fingerprint && <div className="alert-fingerprint"><code>{fingerprint}</code><small>Cocokkan fingerprint ini dengan informasi dari penyedia VPS sebelum menyetujui.</small><button className="btn primary" disabled={busy} onClick={trustHost}><Check size={15}/> Verifikasi host key</button></div>}</section></div>}
   </div>
 }
