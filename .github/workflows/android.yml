@@ -72,17 +72,68 @@ jobs:
           done
           rm -rf android/app/src/main/res/mipmap-anydpi-v26
 
-      - name: Build debug APK
+      - name: Configure persistent APK signing
+        env:
+          VPSX_KEYSTORE_BASE64: ${{ secrets.VPSX_KEYSTORE_BASE64 }}
+          VPSX_KEYSTORE_PASSWORD: ${{ secrets.VPSX_KEYSTORE_PASSWORD }}
+          VPSX_KEY_ALIAS: ${{ secrets.VPSX_KEY_ALIAS }}
+          VPSX_KEY_PASSWORD: ${{ secrets.VPSX_KEY_PASSWORD }}
+          ANDROID_VERSION_CODE: ${{ github.run_number }}
+          ANDROID_VERSION_NAME: ${{ steps.app_version.outputs.version }}
+        run: |
+          set -e
+          test -n "$VPSX_KEYSTORE_BASE64" || (echo "Missing VPSX_KEYSTORE_BASE64 repository secret" && exit 1)
+          test -n "$VPSX_KEYSTORE_PASSWORD" || (echo "Missing VPSX_KEYSTORE_PASSWORD repository secret" && exit 1)
+          test -n "$VPSX_KEY_ALIAS" || (echo "Missing VPSX_KEY_ALIAS repository secret" && exit 1)
+          test -n "$VPSX_KEY_PASSWORD" || (echo "Missing VPSX_KEY_PASSWORD repository secret" && exit 1)
+          printf '%s' "$VPSX_KEYSTORE_BASE64" | base64 --decode > android/vpsx-release.jks
+          test -s android/vpsx-release.jks
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("android/app/build.gradle")
+          s = p.read_text()
+          s = re.sub(r'versionCode\s+\d+', 'versionCode ' + __import__('os').environ['ANDROID_VERSION_CODE'], s, count=1)
+          s = re.sub(r'versionName\s+"[^"]*"', 'versionName "' + __import__('os').environ['ANDROID_VERSION_NAME'] + '"', s, count=1)
+          signing = '''
+              signingConfigs {
+                  release {
+                      storeFile file("../vpsx-release.jks")
+                      storePassword System.getenv("VPSX_KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("VPSX_KEY_ALIAS")
+                      keyPassword System.getenv("VPSX_KEY_PASSWORD")
+                  }
+              }
+          '''
+          if "signingConfigs {" not in s:
+              s = re.sub(r'(android\s*\{)', r'\1\n' + signing, s, count=1)
+          match = re.search(r'(buildTypes\s*\{\s*release\s*\{)', s)
+          if not match:
+              raise SystemExit("Could not locate Android release buildType")
+          tail = s[match.end():]
+          if "signingConfig signingConfigs.release" not in tail.split("}", 1)[0]:
+              s = s[:match.end()] + '\n            signingConfig signingConfigs.release' + s[match.end():]
+          if 'applicationId "dev.vpsplacer.app"' not in s:
+              raise SystemExit("Unexpected applicationId. Keep VpsX package ID dev.vpsplacer.app unchanged.")
+          p.write_text(s)
+          PY
+
+      - name: Build signed release APK
+        env:
+          VPSX_KEYSTORE_PASSWORD: ${{ secrets.VPSX_KEYSTORE_PASSWORD }}
+          VPSX_KEY_ALIAS: ${{ secrets.VPSX_KEY_ALIAS }}
+          VPSX_KEY_PASSWORD: ${{ secrets.VPSX_KEY_PASSWORD }}
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleRelease
+          $ANDROID_HOME/build-tools/35.0.0/apksigner verify --print-certs app/build/outputs/apk/release/app-release.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: VpsX-Android-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30
 
@@ -93,10 +144,12 @@ jobs:
           name: VpsX v${{ steps.app_version.outputs.version }}
           body: |
             VpsX v${{ steps.app_version.outputs.version }}.
-            APK terbaru yang dibangun otomatis dari branch main.
+            APK release bertanda tangan tetap untuk update langsung.
+            Package ID: dev.vpsplacer.app
+            Version code: ${{ github.run_number }}
             Commit: ${{ github.sha }}
-            Unduh app-debug.apk pada bagian Assets.
-          files: android/app/build/outputs/apk/debug/app-debug.apk
+            Unduh app-release.apk pada bagian Assets.
+          files: android/app/build/outputs/apk/release/app-release.apk
           make_latest: true
           fail_on_unmatched_files: true
         env:
