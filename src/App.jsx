@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { registerPlugin, Capacitor } from '@capacitor/core'
 import { Terminal as XTerminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
@@ -264,7 +265,73 @@ function EditServer({ server, onSave, onClose }) {
 function appServerState(server){if(/failed|offline|disconnected/i.test(server.status||''))return{key:'offline',label:'Offline'};if(!server.lastConnectedAt)return{key:'idle',label:'Idle'};const age=(Date.now()-Date.parse(server.lastConnectedAt))/86400000;if(age>=3)return{key:'unused',label:'Tidak digunakan'};if(age>=1)return{key:'idle',label:'Idle'};return{key:'active',label:'Aktif'}}
 function AppInfo({servers,currentVersion,release,releaseError,onUpdate}){const groups=[['active','Aktif',Activity],['idle','Idle',Clock3],['unused','Tidak digunakan',CalendarClock],['offline','Offline',Wifi],['total','Total server',Server]];const counts=servers.reduce((a,v)=>{const k=appServerState(v).key;a[k]=(a[k]||0)+1;return a},{total:servers.length});const ver=release?.name?.match(/v?\d+\.\d+\.\d+/i)?.[0]?.replace(/^v/i,'')||'';const newer=Boolean(ver&&ver.localeCompare(currentVersion,undefined,{numeric:true})>0);return <section className="app-info-page"><div className="app-info-brand"><img src="/vpsx-icon.svg" alt="VpsX"/><div><strong>VpsX</strong><span>Server workspace</span></div><span className="app-version-pill">v{currentVersion}</span></div><div className="app-info-section"><div className="app-info-section-head"><div><h2>Status server</h2></div><Server size={19}/></div><div className="app-info-counts">{groups.map(([key,label,Icon])=><div className="app-info-count" key={key}><span><Icon size={16}/>{label}</span><strong>{counts[key]||0}</strong></div>)}</div><div className="app-info-server-groups">{groups.slice(0,4).map(([key,label])=>{const matches=servers.filter(v=>appServerState(v).key===key);return <section className="app-info-server-group" key={key}><strong className="app-info-group-title">{label}</strong>{matches.length?matches.map(v=><div className="app-info-server" key={v.id}><div><strong>{v.name}</strong><small>{v.host}</small></div><span className={'app-state '+key}>{label}</span></div>):<p className="app-info-empty">Tidak ada server</p>}</section>})}</div></div><div className="app-info-section"><div className="app-info-section-head"><div><h2>Pembaruan aplikasi</h2></div><PackageCheck size={19}/></div><div className="app-update-meta"><div><span>Versi terpasang</span><strong>v{currentVersion}</strong></div><div><span>Versi terbaru</span><strong>{ver?'v'+ver:'—'}</strong></div><div><span>Status</span><strong className={newer?'update-available':''}>{newer?'Update tersedia':release?'Terbaru':'Memeriksa'}</strong></div></div>{releaseError&&!release&&<small className="app-release-date">{releaseError}</small>}<button className="app-info-action app-update-button" disabled={!newer} onClick={onUpdate}><Download size={17}/>{newer?'Perbarui aplikasi':'Tidak ada pembaruan'}<ChevronRight size={17}/></button></div></section>}
 function SecretLibrary({token,onClose}){const[password,setPassword]=useState(''),[items,setItems]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[show,setShow]=useState({});const unlock=async e=>{e.preventDefault();setBusy(true);setError('');try{const d=await apiRequest('/api/secrets/unlock',{token,method:'POST',body:JSON.stringify({password})});setItems(d.secrets||[]);setPassword('')}catch(x){setError(x.message)}finally{setBusy(false)}};return <div className="terminal-info-backdrop secret-library-backdrop" onClick={onClose}><section className="terminal-info-modal secret-library-modal" role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}><div className="terminal-info-heading"><span className="terminal-info-symbol"><KeyRound size={19}/></span></div><h2>Key</h2><p className="terminal-info-subtitle">Verifikasi password akun untuk membuka kredensial.</p>{!items?<form onSubmit={unlock}><label className="terminal-session-name-field">Password akun<input type="password" required value={password} onChange={e=>setPassword(e.target.value)}/></label>{error&&<p className="secret-library-error">{error}</p>}<button className="terminal-create-submit" disabled={busy}>{busy?'Memverifikasi...':'Verifikasi & buka'}</button></form>:<div className="secret-library-list">{items.map(v=><div className="secret-library-item" key={v.id}><strong>{v.name}</strong><span>IP / Host: {v.host}:{v.port}</span><span>Username: {v.username}</span><div className="secret-password-row"><code>{show[v.id]?v.password:'••••••••••••'}</code><button onClick={()=>setShow(x=>({...x,[v.id]:!x[v.id]}))}>{show[v.id]?<EyeOff size={16}/>:<Eye size={16}/>}</button><button onClick={()=>navigator.clipboard?.writeText(v.password)}><Copy size={16}/></button></div></div>)}</div>}</section></div>}
-function UpdateSheet({release,currentVersion,onClose}){const ver=release?.name?.match(/v?\d+\.\d+\.\d+/i)?.[0]?.replace(/^v/i,'')||'';const newer=ver&&ver.localeCompare(currentVersion,undefined,{numeric:true})>0;const apk=release?.assets?.find(x=>/\.apk$/i.test(x.name));return <div className="update-sheet-backdrop" onClick={onClose}><section className="update-sheet" role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}><div className="update-sheet-handle"/><div className="update-sheet-head"><span><RefreshCw size={18}/></span><button onClick={onClose}><X size={19}/></button></div><h2>{newer?'Update VpsX tersedia':'Informasi versi VpsX'}</h2><p>{newer?'Versi baru siap diunduh. Kamu tetap bisa menutup panel dan memperbarui nanti.':'Belum ada versi lebih baru yang terdeteksi.'}</p><div className="update-sheet-details"><div><span>Versi saat ini</span><strong>v{currentVersion}</strong></div><div><span>Versi terbaru</span><strong>{ver?'v'+ver:release?.name||'Belum tersedia'}</strong></div><div><span>Status</span><strong>{newer?'Update tersedia':release?'Sudah terbaru':'Belum diketahui'}</strong></div><div><span>Tanggal rilis</span><strong>{release?.published_at?new Date(release.published_at).toLocaleDateString('id-ID'):'—'}</strong></div></div>{release?.body&&<div className="update-sheet-notes"><strong>Catatan pembaruan</strong><p>{release.body}</p></div>}{apk?<a className="update-sheet-download" href={apk.browser_download_url} target="_blank" rel="noreferrer"><Download size={17}/> Unduh APK <ChevronRight size={17}/></a>:<p>File APK belum tersedia pada rilis ini.</p>}<small className="update-sheet-note">Pemasangan APK tetap memerlukan konfirmasi Android.</small></section></div>}
+const NativeUpdater = registerPlugin('AppUpdater')
+function UpdateSheet({release,currentVersion,onClose}) {
+  const ver=release?.name?.match(/v?\d+\.\d+\.\d+/i)?.[0]?.replace(/^v/i,'')||''
+  const newer=Boolean(ver&&ver.localeCompare(currentVersion,undefined,{numeric:true})>0)
+  const apk=release?.assets?.find(x=>/\.apk$/i.test(x.name)&&/app-release\.apk/i.test(x.name))||release?.assets?.find(x=>/\.apk$/i.test(x.name))
+  const [phase,setPhase]=useState('idle')
+  const [progress,setProgress]=useState(0)
+  const [message,setMessage]=useState('')
+  const [downloadId,setDownloadId]=useState(null)
+  const started=useRef(false)
+  const native=Capacitor.isNativePlatform()&&Capacitor.getPlatform()==='android'
+  const startDownload=async()=>{
+    if(started.current||!apk?.browser_download_url)return
+    started.current=true;setPhase('downloading');setProgress(0);setMessage('Mengunduh paket pembaruan...')
+    try {
+      const result=await NativeUpdater.startDownload({url:apk.browser_download_url})
+      setDownloadId(result.downloadId)
+    } catch(error) {started.current=false;setPhase('error');setMessage(error?.message||'Gagal memulai unduhan.')}
+  }
+  const beginUpdate=async()=>{
+    if(!native){setMessage('Pembaruan langsung hanya tersedia pada APK Android.');return}
+    if(!apk){setMessage('File APK rilis belum tersedia.');return}
+    try {
+      const check=await NativeUpdater.canInstall()
+      if(!check.granted){setPhase('permission');setMessage('Izinkan VpsX memasang aplikasi dari sumber ini. Setelah kembali ke VpsX, unduhan akan dimulai otomatis.');await NativeUpdater.requestInstallPermission();return}
+      await startDownload()
+    } catch(error) {setPhase('error');setMessage(error?.message||'Tidak dapat memeriksa izin instalasi.')}
+  }
+  useEffect(()=>{
+    if(phase!=='permission'||!native)return
+    const check=async()=>{try{const r=await NativeUpdater.canInstall();if(r.granted)await startDownload()}catch{}}
+    const timer=window.setInterval(check,700)
+    const onVisible=()=>{if(document.visibilityState==='visible')check()}
+    document.addEventListener('visibilitychange',onVisible)
+    return()=>{window.clearInterval(timer);document.removeEventListener('visibilitychange',onVisible)}
+  },[phase,native])
+  useEffect(()=>{
+    if(phase!=='downloading'||downloadId==null)return
+    let live=true
+    const poll=async()=>{
+      try{
+        const r=await NativeUpdater.getDownloadProgress({downloadId})
+        if(!live)return
+        setProgress(Math.max(0,Math.min(100,Number(r.progress)||0)))
+        if(r.status==='complete'){
+          setPhase('installing');setMessage('Unduhan selesai. Membuka pemasang Android...')
+          await NativeUpdater.installApk({downloadId})
+          if(live){setPhase('awaiting');setMessage('Selesaikan konfirmasi pemasangan pada dialog Android.')}
+        }else if(r.status==='failed'){setPhase('error');setMessage(r.reason||'Unduhan gagal.')}
+      }catch(error){if(live){setPhase('error');setMessage(error?.message||'Gagal memeriksa unduhan.')}}
+    }
+    const timer=window.setInterval(poll,650);poll()
+    return()=>{live=false;window.clearInterval(timer)}
+  },[phase,downloadId])
+  const busy=['permission','downloading','installing','awaiting'].includes(phase)
+  return <div className="update-sheet-backdrop" onClick={busy?undefined:onClose}><section className="update-sheet" role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}>
+    <div className="update-sheet-handle"/><div className="update-sheet-head"><span><RefreshCw size={18}/></span><button onClick={onClose} disabled={busy}><X size={19}/></button></div>
+    <h2>{newer?'Update VpsX tersedia':'Informasi versi VpsX'}</h2>
+    <p>{newer?'Versi baru siap dipasang langsung dari aplikasi.':'Belum ada versi lebih baru yang terdeteksi.'}</p>
+    <div className="update-sheet-details"><div><span>Versi saat ini</span><strong>v{currentVersion}</strong></div><div><span>Versi terbaru</span><strong>{ver?'v'+ver:release?.name||'Belum tersedia'}</strong></div><div><span>Status</span><strong>{newer?'Update tersedia':release?'Sudah terbaru':'Belum diketahui'}</strong></div><div><span>Tanggal rilis</span><strong>{release?.published_at?new Date(release.published_at).toLocaleDateString('id-ID'):'—'}</strong></div></div>
+    {release?.body&&<div className="update-sheet-notes"><strong>Catatan pembaruan</strong><p>{release.body}</p></div>}
+    {busy&&<div className="native-update-progress"><div className="native-update-progress-track"><span style={{width:progress+'%'}}/></div><strong>{phase==='permission'?'Menunggu izin':phase==='downloading'?progress+'%':phase==='installing'?'Menyiapkan installer':'Menunggu konfirmasi Android'}</strong></div>}
+    {message&&<p className="update-sheet-status">{message}</p>}
+    {newer&&apk?<button className="update-sheet-download" type="button" disabled={busy} onClick={beginUpdate}>{phase==='error'?<RefreshCw size={17}/>:busy?<LoaderCircle size={17} className="spin"/>:<Download size={17}/>} {phase==='error'?'Coba lagi':busy?'Memproses pembaruan':'Perbarui aplikasi'} <ChevronRight size={17}/></button>:<p>File APK belum tersedia pada rilis ini.</p>}
+    <small className="update-sheet-note">Android tetap meminta konfirmasi akhir sebelum versi baru dipasang.</small>
+  </section></div>
+}
 export default function App() {
   const [token, setToken] = useState(() => localStorage.getItem('vps_placer_session') || '')
   const [user, setUser] = useState(null)
