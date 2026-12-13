@@ -178,7 +178,7 @@ jobs:
           activity = Path("android/app/src/main/java/dev/vpsplacer/app/MainActivity.java")
           java = activity.read_text()
           if "registerPlugin(AppUpdaterPlugin.class)" not in java:
-              java = re.sub(r'(public class MainActivity extends BridgeActivity\\s*\\{)', r'\\1\n    @Override\n    public void onCreate(android.os.Bundle savedInstanceState) {\n        registerPlugin(AppUpdaterPlugin.class);\n        super.onCreate(savedInstanceState);\n    }', java, count=1)
+              java = re.sub(r'(public class MainActivity extends BridgeActivity\s*\{)', r'\1\n    @Override\n    public void onCreate(android.os.Bundle savedInstanceState) {\n        registerPlugin(AppUpdaterPlugin.class);\n        super.onCreate(savedInstanceState);\n    }', java, count=1)
           activity.write_text(java)
           PY
 
