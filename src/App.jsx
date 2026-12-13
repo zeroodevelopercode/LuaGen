@@ -177,7 +177,7 @@ function LiveTerminal({ token, serverId, sessionId, themeName, fontSize, onTheme
   }
   useEffect(() => {
     if (!hostRef.current) return
-    const terminal = new XTerminal({ cursorBlink: true, cursorStyle: 'bar', fontFamily: '"JetBrains Mono", "SFMono-Regular", Consolas, monospace', fontSize, lineHeight: 1.35, scrollback: 5000, convertEol: true, allowProposedApi: true, theme: themes[themeName] || themes.midnight })
+    const terminal = new XTerminal({ cursorBlink: true, cursorStyle: 'bar', fontFamily: '"JetBrains Mono", "SFMono-Regular", Consolas, monospace', fontSize: Math.min(Number(fontSize) || 12, 11), lineHeight: 1.2, scrollback: 5000, convertEol: true, allowProposedApi: true, theme: themes[themeName] || themes.midnight })
     const fit = new FitAddon()
     terminal.loadAddon(fit)
     terminal.open(hostRef.current)
@@ -196,8 +196,13 @@ function LiveTerminal({ token, serverId, sessionId, themeName, fontSize, onTheme
     const syncViewport = () => {
       requestAnimationFrame(() => {
         if (hostRef.current && viewport) {
-          hostRef.current.style.height = viewport.height + 'px'
-          hostRef.current.style.transform = 'translateY(' + viewport.offsetTop + 'px)'
+          const wrap = hostRef.current.closest('.live-terminal-wrap')
+          const keyboardInset = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)
+          if (wrap) {
+            wrap.style.height = viewport.height + 'px'
+            wrap.style.transform = 'translateY(' + viewport.offsetTop + 'px)'
+            wrap.style.setProperty('--terminal-keyboard-inset', keyboardInset + 'px')
+          }
         }
         resize()
         terminal.scrollToBottom()
