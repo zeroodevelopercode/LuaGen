@@ -28,11 +28,12 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Read app version
+      - name: Generate unique app version
         id: app_version
         run: |
-          VERSION=$(node -e 'console.log(require("./package.json").version)')
+          VERSION="0.1.${GITHUB_RUN_NUMBER}"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Building VpsX version $VERSION"
 
       - name: Build web app
         env:
