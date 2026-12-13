@@ -253,7 +253,7 @@ jobs:
           cd android
           chmod +x gradlew
           for attempt in 1 2 3; do
-            if ./gradlew --no-daemon --refresh-dependencies assembleRelease; then
+            if ./gradlew --no-daemon assembleRelease; then
               break
             fi
             if [ "$attempt" -eq 3 ]; then
