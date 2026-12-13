@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import CloudStudio from './modules/cloud-studio/CloudStudio'
+import './modules/cloud-studio/cloud-studio.css'
 import { registerPlugin, Capacitor } from '@capacitor/core'
 import { Terminal as XTerminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
@@ -7,7 +9,7 @@ import {
   Activity, Bell, ChevronRight, CircleHelp, Cpu, Database, Folder, HardDrive,
   Plus, Power, Search, Server, Settings, ShieldCheck, Terminal, Wifi, X,
   MoreHorizontal, Gauge, Cloud, LockKeyhole, Eye, EyeOff, LogOut, LoaderCircle,
-  Check, AlertCircle, Mail, ArrowRight, Info, Trash2, CalendarClock, KeyRound, Copy, Download, RefreshCw, Clock3, PackageCheck
+  Check, AlertCircle, Mail, ArrowRight, Info, Trash2, CalendarClock, KeyRound, Copy, Download, RefreshCw, Clock3, PackageCheck, Code2
 } from 'lucide-react'
 
 const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
@@ -701,7 +703,7 @@ export default function App() {
   const filtered = useMemo(() => servers.filter(server => server.name.toLowerCase().includes(search.toLowerCase()) || server.host.toLowerCase().includes(search.toLowerCase())), [servers, search])
   const headerMeta = {
     servers: { title: 'Server' }, add: { title: 'Add VPS' }, overview: { title: 'Info VPS' }, appInfo: { title: 'Info App' },
-    terminal: { title: 'Terminal' }, files: { title: 'File Manager' }, monitoring: { title: 'Monitoring' },
+    terminal: { title: 'Terminal' }, files: { title: 'File Manager' }, monitoring: { title: 'Monitoring' }, cloudStudio: { title: 'Cloud Studio' }, 
     notifications: { title: 'Notifications' }, settings: { title: 'Settings' }, help: { title: 'Quick Start' }
   }
   const currentHeader = headerMeta[active] || headerMeta.servers
@@ -733,6 +735,7 @@ export default function App() {
           </> : <Empty onAdd={() => setActive('add')}/>}
         </>}
         {active === 'add' && <AddServer onAdd={addServer}/>}
+        {active === 'cloudStudio' && <CloudStudio onBack={() => setActive('servers')}/> }
         {active === 'appInfo' && <AppInfo servers={servers} currentVersion={APP_VERSION} release={release} releaseError={releaseError} onUpdate={() => setUpdateSheetOpen(true)}/>}
         {active === 'servers' && <>
           <div className="server-list-layout"><aside className="server-list-sidebar"><div className="server-list-label">SERVER LIST</div>{filtered.map(server => <button key={server.id} className={selected === server.id ? 'server-list-item selected' : 'server-list-item'} onClick={() => {setSelected(server.id);setActive('overview')}}><span className="server-card-icon"><Server size={19}/></span><span className="server-list-copy"><strong>{server.name}</strong><small>{server.host}</small><small className="server-list-status">{server.status}</small></span><ChevronRight size={17}/></button>)}{!filtered.length && <div className="server-list-empty">{search ? 'Server tidak ditemukan.' : 'Belum ada server. Tekan + untuk menambahkan VPS.'}</div>}</aside><section className="server-list-placeholder"><Server size={27}/><strong>Pilih server VPS</strong><span>Pilih salah satu server di sebelah kiri untuk membuka Info VPS.</span></section></div>
@@ -766,6 +769,7 @@ export default function App() {
       <button aria-label="Tambah server" title="Tambah server" className={active === 'add' ? 'bubble-nav-item bubble-add-item active' : 'bubble-nav-item bubble-add-item'} onClick={() => navigateTo('add')}><Plus size={23} strokeWidth={2.1}/></button>
       <button aria-label="Info VPS" title="Info VPS" className={active === 'overview' ? 'bubble-nav-item active' : 'bubble-nav-item'} onClick={() => navigateTo('overview')}><Activity size={21} strokeWidth={2.1}/></button>
       <button aria-label="Info App" title="Info App" className={active === 'appInfo' ? 'bubble-nav-item active' : 'bubble-nav-item'} onClick={() => navigateTo('appInfo')}><Info size={21} strokeWidth={2.1}/></button>
+      <button aria-label="Cloud Studio" title="Cloud Studio" className={active === 'cloudStudio' ? 'bubble-nav-item active' : 'bubble-nav-item'} onClick={() => navigateTo('cloudStudio')}><Code2 size={21} strokeWidth={2.1}/></button>
     </nav>}
     {active === 'terminal' && selectedTerminalSession && terminalInfoOpen && <div className="terminal-info-backdrop" role="presentation" onClick={() => setTerminalInfoOpen(false)}><section className="terminal-info-modal" role="dialog" aria-modal="true" aria-labelledby="terminal-info-title" onClick={event => event.stopPropagation()}>
       <div className="terminal-info-heading"><span className="terminal-info-symbol"><Info size={19}/></span><button type="button" aria-label="Tutup info sesi" onClick={() => setTerminalInfoOpen(false)}><X size={18}/></button></div>
