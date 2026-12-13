@@ -564,21 +564,44 @@ export default function App() {
 
   useEffect(() => {
     let live = true
-    fetch('https://api.github.com/repos/zeroodevelopercode/LuaGen/releases/tags/vpsx-latest', { headers: { Accept: 'application/vnd.github+json' } }).then(x => { if (!x.ok) throw new Error('Informasi rilis belum tersedia.'); return x.json() }).then(x => { if (live) setRelease(x) }).catch(x => { if (live) setReleaseError(x.message) })
-    if (!token) { setAuthChecked(true); return }
-    Promise.all([
-      apiRequest('/api/auth/me', { token }),
-      apiRequest('/api/servers', { token })
-    ]).then(([me, list]) => {
-      if (!live) return
-      setUser(me.user)
-      setServers(list.servers || [])
-      setSelected(list.servers?.[0]?.id || '')
-    }).catch(() => {
-      localStorage.removeItem('vps_placer_session')
-      if (live) { setToken(''); setUser(null) }
-    }).finally(() => { if (live) setAuthChecked(true) })
-    return () => { live = false }
+    const checkLatestRelease = async () => {
+      try {
+        const response = await fetch('https://api.github.com/repos/zeroodevelopercode/LuaGen/releases/tags/vpsx-latest?check=' + Date.now(), {
+          headers: { Accept: 'application/vnd.github+json', 'Cache-Control': 'no-cache' },
+          cache: 'no-store'
+        })
+        if (!response.ok) throw new Error('Informasi rilis belum tersedia.')
+        const latest = await response.json()
+        if (live) { setRelease(latest); setReleaseError('') }
+      } catch (error) {
+        if (live) setReleaseError(error.message || 'Gagal memeriksa pembaruan.')
+      }
+    }
+    checkLatestRelease()
+    const releaseTimer = window.setInterval(checkLatestRelease, 30000)
+    const onVisible = () => { if (document.visibilityState === 'visible') checkLatestRelease() }
+    document.addEventListener('visibilitychange', onVisible)
+    if (!token) {
+      setAuthChecked(true)
+    } else {
+      Promise.all([
+        apiRequest('/api/auth/me', { token }),
+        apiRequest('/api/servers', { token })
+      ]).then(([me, list]) => {
+        if (!live) return
+        setUser(me.user)
+        setServers(list.servers || [])
+        setSelected(list.servers?.[0]?.id || '')
+      }).catch(() => {
+        localStorage.removeItem('vps_placer_session')
+        if (live) { setToken(''); setUser(null) }
+      }).finally(() => { if (live) setAuthChecked(true) })
+    }
+    return () => {
+      live = false
+      window.clearInterval(releaseTimer)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
   }, [])
 
   const onAuthenticated = async data => {
