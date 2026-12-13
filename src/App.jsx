@@ -313,8 +313,8 @@ function UpdateSheet({release,currentVersion,onClose}) {
           setPhase('installing');setMessage('Unduhan selesai. Membuka pemasang Android...')
           await NativeUpdater.installApk({downloadId})
           if(live){setPhase('awaiting');setMessage('Selesaikan konfirmasi pemasangan pada dialog Android.')}
-        }else if(r.status==='failed'){setPhase('error');setMessage(r.reason||'Unduhan gagal.')}
-      }catch(error){if(live){setPhase('error');setMessage(error?.message||'Gagal memeriksa unduhan.')}}
+        }else if(r.status==='failed'){started.current=false;setPhase('error');setMessage(r.reason||'Unduhan gagal.')}
+      }catch(error){if(live){started.current=false;setPhase('error');setMessage(error?.message||'Gagal memeriksa unduhan.')}}
     }
     const timer=window.setInterval(poll,650);poll()
     return()=>{live=false;window.clearInterval(timer)}
