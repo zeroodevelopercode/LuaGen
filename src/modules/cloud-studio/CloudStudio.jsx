@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Github, Folder, FileCode2, Search, RefreshCw, Save, GitBranch, ChevronRight, LoaderCircle, ExternalLink, Code2 } from 'lucide-react'
+import { Github, Folder, FileCode2, Search, RefreshCw, Save, GitBranch, ChevronRight, LoaderCircle, ExternalLink } from 'lucide-react'
 
 const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
 
