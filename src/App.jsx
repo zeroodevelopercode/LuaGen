@@ -167,6 +167,8 @@ function LiveTerminal({ token, serverId, sessionId, themeName, fontSize, onTheme
   const [ctrlArmed, setCtrlArmed] = useState(false)
   const [shiftArmed, setShiftArmed] = useState(false)
   const selectionTimer = useRef(null)
+  const ctrlRef = useRef(false)
+  const shiftRef = useRef(false)
   useEffect(() => { onConnectionChange?.(connection) }, [connection, onConnectionChange])
   const themes = {
     midnight: { background: '#101318', foreground: '#dce5f3', cursor: '#f1f4fa', selectionBackground: '#ffffff', selectionForeground: '#111318', black: '#111318', red: '#f07178', green: '#a6cc8b', yellow: '#e5c07b', blue: '#82aaff', magenta: '#c792ea', cyan: '#89ddff', white: '#dce5f3', brightBlack: '#697386', brightRed: '#ff8b92', brightGreen: '#b8e09d', brightYellow: '#f2d28f', brightBlue: '#9bbcff', brightMagenta: '#d9a8ff', brightCyan: '#a4e8ff', brightWhite: '#ffffff' },
@@ -218,7 +220,14 @@ function LiveTerminal({ token, serverId, sessionId, themeName, fontSize, onTheme
         })
         socket.addEventListener('close', () => setConnection('disconnected'))
         socket.addEventListener('error', () => setConnection('error'))
-        terminal.onData(data => { terminal.scrollToBottom(); if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'input', data })) })
+        terminal.onData(data => {
+          terminal.scrollToBottom()
+          if (ctrlRef.current && data.length === 1) data = String.fromCharCode(data.toUpperCase().charCodeAt(0) & 31)
+          else if (shiftRef.current && data === '\t') data = '\x1b[Z'
+          ctrlRef.current = false; shiftRef.current = false
+          setCtrlArmed(false); setShiftArmed(false)
+          if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'input', data }))
+        })
         terminal.onResize(({ cols, rows }) => { if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'resize', cols, rows })) })
       } catch (error) { setConnection('error'); terminal.writeln('\x1b[31m' + String(error.message || 'Tidak dapat membuat koneksi SSH') + '\x1b[0m') }
     }
@@ -233,12 +242,13 @@ function LiveTerminal({ token, serverId, sessionId, themeName, fontSize, onTheme
     const arrows = {'↑':'A','↓':'B','→':'C','←':'D'}
     let data = key
     if (arrows[key]) {
-      const modifier = 1 + (shiftArmed ? 1 : 0) + (ctrlArmed ? 4 : 0)
+      const modifier = 1 + (shiftRef.current || shiftArmed ? 1 : 0) + (ctrlRef.current || ctrlArmed ? 4 : 0)
       data = (modifier === 1 ? '\x1b[' : '\x1b[1;' + modifier) + arrows[key]
     } else if (key === 'ESC') data = '\x1b'
     else if (key === 'TAB') data = '\t'
-    else if (ctrlArmed && key.length === 1) data = String.fromCharCode(key.toUpperCase().charCodeAt(0) & 31)
+    else if ((ctrlRef.current || ctrlArmed) && key.length === 1) data = String.fromCharCode(key.toUpperCase().charCodeAt(0) & 31)
     socket.send(JSON.stringify({type:'input',data}))
+    ctrlRef.current = false; shiftRef.current = false
     setCtrlArmed(false); setShiftArmed(false)
     terminalRef.current?.focus()
   }
@@ -262,8 +272,8 @@ function LiveTerminal({ token, serverId, sessionId, themeName, fontSize, onTheme
     {selectionVisible && <div className="terminal-selection-actions"><button type="button" onPointerDown={e=>e.preventDefault()} onClick={copySelection}><Copy size={14}/> Copy</button><button type="button" onPointerDown={e=>e.preventDefault()} onClick={pasteClipboard}><Download size={14}/> Paste</button></div>}
     <div className="terminal-keybar" onPointerDown={e=>e.preventDefault()}>
       {controls.map(key=><button type="button" key={key} onClick={()=>sendTerminalKey(key)}>{key}</button>)}
-      <button type="button" className={ctrlArmed?'armed':''} onClick={()=>{setCtrlArmed(v=>!v);setShiftArmed(false)}}>CTRL</button>
-      <button type="button" className={shiftArmed?'armed':''} onClick={()=>{setShiftArmed(v=>!v);setCtrlArmed(false)}}>SHIFT</button>
+      <button type="button" className={ctrlArmed?'armed':''} onClick={()=>{ctrlRef.current=!ctrlRef.current;shiftRef.current=false;setCtrlArmed(ctrlRef.current);setShiftArmed(false)}}>CTRL</button>
+      <button type="button" className={shiftArmed?'armed':''} onClick={()=>{shiftRef.current=!shiftRef.current;ctrlRef.current=false;setShiftArmed(shiftRef.current);setCtrlArmed(false)}}>SHIFT</button>
     </div>
   </div>
 }
