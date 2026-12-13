@@ -345,6 +345,21 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/api/auth/me') {
       return send(res, 200, { user: { id: user.id, email: user.email } })
     }
+    if (req.method === 'POST' && url.pathname === '/api/secrets/unlock') {
+      if (!rateAllowed(req, res)) return
+      const body = await readBody(req)
+      const password = String(body.password || '')
+      if (!password || password.length > 200) return send(res, 400, { error: 'Password akun wajib diisi.' })
+      const salt = Buffer.from(user.salt, 'hex')
+      const actual = await scrypt(password, salt, 64)
+      const expected = Buffer.from(user.passwordHash, 'hex')
+      if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return send(res, 401, { error: 'Password akun salah.' })
+      const secrets = store.servers.filter(item => item.userId === user.id).map(item => ({
+        id: item.id, name: item.name, host: item.host, port: item.port,
+        username: item.username, password: decryptSecret(item.secret)
+      }))
+      return send(res, 200, { secrets })
+    }
     const metricsMatch = url.pathname.match(/^\/api\/servers\/([0-9a-f-]+)\/metrics$/i)
     if (req.method === 'GET' && metricsMatch) {
       const record = store.servers.find(item => item.id === metricsMatch[1] && item.userId === user.id)
@@ -369,12 +384,14 @@ const server = http.createServer(async (req, res) => {
       const username = String(body.username || '').trim()
       const password = String(body.password || '')
       const portNumber = Number(body.port || 22)
+      const expiresAt = body.expiresAt ? String(body.expiresAt) : null
+      if (expiresAt && (!/^\d{4}-\d{2}-\d{2}$/.test(expiresAt) || !Number.isFinite(Date.parse(expiresAt + 'T00:00:00Z')))) return send(res, 400, { error: 'Tanggal expired tidak valid.' })
       if (!name || name.length > 80) return send(res, 400, { error: 'Nama server wajib diisi (maksimal 80 karakter).' })
       if (!host || host.length > 253 || !username || username.length > 80) return send(res, 400, { error: 'Host atau username tidak valid.' })
       if (!password || password.length > 4096) return send(res, 400, { error: 'Password SSH wajib diisi dan maksimal 4096 karakter.' })
       if (!Number.isInteger(portNumber) || portNumber < 1 || portNumber > 65535) return send(res, 400, { error: 'Port tidak valid.' })
       await resolvePublicHost(host)
-      const record = { id: randomUUID(), userId: user.id, name, host, port: portNumber, username, secret: encryptSecret(password), status: 'Not connected', createdAt: new Date().toISOString(), hostKeyFingerprint: null, pendingFingerprint: null }
+      const record = { id: randomUUID(), userId: user.id, name, host, port: portNumber, username, secret: encryptSecret(password), status: 'Not connected', createdAt: new Date().toISOString(), expiresAt, hostKeyFingerprint: null, pendingFingerprint: null }
       store.servers.push(record)
       await saveStore()
       return send(res, 201, { server: publicServer(record) })
@@ -391,6 +408,8 @@ const server = http.createServer(async (req, res) => {
       const username = String(body.username ?? record.username).trim()
       const portNumber = Number(body.port ?? record.port)
       const password = body.password === undefined ? '' : String(body.password)
+      const expiresAt = body.expiresAt === undefined ? (record.expiresAt || null) : (body.expiresAt ? String(body.expiresAt) : null)
+      if (expiresAt && (!/^\d{4}-\d{2}-\d{2}$/.test(expiresAt) || !Number.isFinite(Date.parse(expiresAt + 'T00:00:00Z')))) return send(res, 400, { error: 'Tanggal expired tidak valid.' })
       if (!name || name.length > 80) return send(res, 400, { error: 'Nama server wajib diisi (maksimal 80 karakter).' })
       if (!host || host.length > 253 || !username || username.length > 80) return send(res, 400, { error: 'Host atau username tidak valid.' })
       if (password.length > 4096) return send(res, 400, { error: 'Password SSH maksimal 4096 karakter.' })
@@ -402,6 +421,7 @@ const server = http.createServer(async (req, res) => {
       record.host = host
       record.port = portNumber
       record.username = username
+      record.expiresAt = expiresAt
       if (password) record.secret = encryptSecret(password)
       if (endpointChanged) {
         record.hostKeyFingerprint = null
