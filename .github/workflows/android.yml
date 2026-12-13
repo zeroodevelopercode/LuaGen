@@ -4,15 +4,13 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths:
-      - 'src/**'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'capacitor.config.json'
-      - '.github/workflows/android.yml'
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: vpsx-android-build
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -57,9 +55,24 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: Upload APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: VpsX-Android-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish latest APK release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: vpsx-latest
+          name: VpsX Latest APK
+          body: |
+            APK terbaru VpsX yang dibangun otomatis dari branch main.
+            Unduh app-debug.apk pada bagian Assets.
+          files: android/app/build/outputs/apk/debug/app-debug.apk
+          make_latest: true
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
