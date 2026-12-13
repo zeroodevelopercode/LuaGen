@@ -26,11 +26,17 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install
+      - name: Read app version
+        id: app_version
+        run: |
+          VERSION=$(node -e 'console.log(require("./package.json").version)')
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
       - name: Build site
         run: npm run build
         env:
           GITHUB_PAGES: 'true'
           VITE_API_URL: ${{ vars.VITE_API_URL }}
+          VITE_APP_VERSION: ${{ steps.app_version.outputs.version }}
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
