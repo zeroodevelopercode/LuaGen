@@ -774,6 +774,11 @@ button:focus:not(:focus-visible){outline:none}
 .server-header-icon img{display:none!important}
 .header-key-trigger{width:40px;height:40px;display:grid;place-items:center;flex:none;border:0;border-radius:12px;background:transparent;color:#f3f6fb}
 .header-key-trigger:active{background:#ffffff12}
+
+.app-info-header-actions{display:flex;align-items:center;justify-content:flex-end;gap:2px;flex:none}
+.header-logout-trigger{width:40px;height:40px;display:grid;place-items:center;flex:none;border:0;border-radius:12px;background:transparent;color:#f3f6fb;cursor:pointer}
+.header-logout-trigger:active{background:#ffffff12}
+
 .app-info-counts{grid-template-columns:1fr!important;gap:9px!important}
 .app-info-count{min-height:72px;padding:15px 16px!important;border-radius:12px!important}
 .app-info-count span{font-size:12px!important}
