@@ -163,11 +163,15 @@ function LiveTerminal({ token, serverId, sessionId, themeName, fontSize, onTheme
   const fitRef = useRef(null)
   const [connection, setConnection] = useState('connecting')
   const [hasOutput, setHasOutput] = useState(false)
+  const [selectionVisible, setSelectionVisible] = useState(false)
+  const [ctrlArmed, setCtrlArmed] = useState(false)
+  const [shiftArmed, setShiftArmed] = useState(false)
+  const selectionTimer = useRef(null)
   useEffect(() => { onConnectionChange?.(connection) }, [connection, onConnectionChange])
   const themes = {
-    midnight: { background: '#101318', foreground: '#dce5f3', cursor: '#f1f4fa', selectionBackground: '#52627b88', black: '#111318', red: '#f07178', green: '#a6cc8b', yellow: '#e5c07b', blue: '#82aaff', magenta: '#c792ea', cyan: '#89ddff', white: '#dce5f3', brightBlack: '#697386', brightRed: '#ff8b92', brightGreen: '#b8e09d', brightYellow: '#f2d28f', brightBlue: '#9bbcff', brightMagenta: '#d9a8ff', brightCyan: '#a4e8ff', brightWhite: '#ffffff' },
-    graphite: { background: '#17191d', foreground: '#e2e2e2', cursor: '#ffffff', selectionBackground: '#77777766', black: '#17191d', red: '#e06c75', green: '#98c379', yellow: '#e5c07b', blue: '#61afef', magenta: '#c678dd', cyan: '#56b6c2', white: '#dcdfe4', brightBlack: '#5c6370', brightRed: '#e06c75', brightGreen: '#98c379', brightYellow: '#e5c07b', brightBlue: '#61afef', brightMagenta: '#c678dd', brightCyan: '#56b6c2', brightWhite: '#ffffff' },
-    paper: { background: '#f4f1e9', foreground: '#282828', cursor: '#282828', selectionBackground: '#9aa9bd88', black: '#282828', red: '#b33a3a', green: '#447a42', yellow: '#9a6b16', blue: '#315d9b', magenta: '#82549b', cyan: '#347f83', white: '#e8e3d8', brightBlack: '#77736a', brightRed: '#c64b4b', brightGreen: '#5d9659', brightYellow: '#b58327', brightBlue: '#4777b5', brightMagenta: '#9869b2', brightCyan: '#46999d', brightWhite: '#ffffff' }
+    midnight: { background: '#101318', foreground: '#dce5f3', cursor: '#f1f4fa', selectionBackground: '#ffffff', selectionForeground: '#111318', black: '#111318', red: '#f07178', green: '#a6cc8b', yellow: '#e5c07b', blue: '#82aaff', magenta: '#c792ea', cyan: '#89ddff', white: '#dce5f3', brightBlack: '#697386', brightRed: '#ff8b92', brightGreen: '#b8e09d', brightYellow: '#f2d28f', brightBlue: '#9bbcff', brightMagenta: '#d9a8ff', brightCyan: '#a4e8ff', brightWhite: '#ffffff' },
+    graphite: { background: '#17191d', foreground: '#e2e2e2', cursor: '#ffffff', selectionBackground: '#ffffff', selectionForeground: '#111318', black: '#17191d', red: '#e06c75', green: '#98c379', yellow: '#e5c07b', blue: '#61afef', magenta: '#c678dd', cyan: '#56b6c2', white: '#dcdfe4', brightBlack: '#5c6370', brightRed: '#e06c75', brightGreen: '#98c379', brightYellow: '#e5c07b', brightBlue: '#61afef', brightMagenta: '#c678dd', brightCyan: '#56b6c2', brightWhite: '#ffffff' },
+    paper: { background: '#f4f1e9', foreground: '#282828', cursor: '#282828', selectionBackground: '#ffffff', selectionForeground: '#111318', black: '#282828', red: '#b33a3a', green: '#447a42', yellow: '#9a6b16', blue: '#315d9b', magenta: '#82549b', cyan: '#347f83', white: '#e8e3d8', brightBlack: '#77736a', brightRed: '#c64b4b', brightGreen: '#5d9659', brightYellow: '#b58327', brightBlue: '#4777b5', brightMagenta: '#9869b2', brightCyan: '#46999d', brightWhite: '#ffffff' }
   }
   useEffect(() => {
     if (!hostRef.current) return
@@ -175,6 +179,12 @@ function LiveTerminal({ token, serverId, sessionId, themeName, fontSize, onTheme
     const fit = new FitAddon()
     terminal.loadAddon(fit)
     terminal.open(hostRef.current)
+    terminal.onSelectionChange(() => {
+      clearTimeout(selectionTimer.current)
+      const selected = terminal.getSelection()
+      if (selected) selectionTimer.current = window.setTimeout(() => setSelectionVisible(Boolean(terminal.getSelection())), 500)
+      else setSelectionVisible(false)
+    })
     terminalRef.current = terminal
     fitRef.current = fit
     const resize = () => { try { fit.fit(); const ws = socketRef.current; if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'resize', cols: terminal.cols, rows: terminal.rows })) } catch {} }
@@ -214,12 +224,47 @@ function LiveTerminal({ token, serverId, sessionId, themeName, fontSize, onTheme
     }
     resize()
     connect()
-    return () => { observer.disconnect(); viewport?.removeEventListener('resize', syncViewport); viewport?.removeEventListener('scroll', syncViewport); try { socketRef.current?.close() } catch {}; terminal.dispose(); terminalRef.current = null; fitRef.current = null }
+    return () => { clearTimeout(selectionTimer.current); observer.disconnect(); viewport?.removeEventListener('resize', syncViewport); viewport?.removeEventListener('scroll', syncViewport); try { socketRef.current?.close() } catch {}; terminal.dispose(); terminalRef.current = null; fitRef.current = null }
   }, [token, serverId, sessionId])
   useEffect(() => { if (terminalRef.current) { terminalRef.current.options.fontSize = fontSize; terminalRef.current.options.theme = themes[themeName] || themes.midnight; fitRef.current?.fit() } }, [fontSize, themeName])
+  const sendTerminalKey = key => {
+    const socket = socketRef.current
+    if (!socket || socket.readyState !== WebSocket.OPEN) return
+    const arrows = {'↑':'A','↓':'B','→':'C','←':'D'}
+    let data = key
+    if (arrows[key]) {
+      const modifier = 1 + (shiftArmed ? 1 : 0) + (ctrlArmed ? 4 : 0)
+      data = (modifier === 1 ? '\x1b[' : '\x1b[1;' + modifier) + arrows[key]
+    } else if (key === 'ESC') data = '\x1b'
+    else if (key === 'TAB') data = '\t'
+    else if (ctrlArmed && key.length === 1) data = String.fromCharCode(key.toUpperCase().charCodeAt(0) & 31)
+    socket.send(JSON.stringify({type:'input',data}))
+    setCtrlArmed(false); setShiftArmed(false)
+    terminalRef.current?.focus()
+  }
+  const copySelection = async () => {
+    const selected = terminalRef.current?.getSelection() || ''
+    if (!selected) return
+    try { await navigator.clipboard.writeText(selected); setSelectionVisible(false); terminalRef.current?.clearSelection() } catch {}
+  }
+  const pasteClipboard = async () => {
+    try {
+      const value = await navigator.clipboard.readText()
+      const socket = socketRef.current
+      if (value && socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({type:'input',data:value}))
+      setSelectionVisible(false); terminalRef.current?.focus()
+    } catch {}
+  }
+  const controls = ['↑','↓','←','→','ESC','TAB']
   return <div className={'live-terminal-wrap theme-' + themeName}>
     {!hasOutput && <div className="terminal-status-center"><span className={'terminal-status-text ' + connection}>{connection === 'connected' ? 'CONNECTED' : connection === 'connecting' ? 'CONNECTING' : connection === 'disconnected' ? 'CLOSED' : 'CONNECTION ERROR'}</span></div>}
-    <div className="xterm-host" ref={hostRef} onClick={() => { terminalRef.current?.focus(); terminalRef.current?.scrollToBottom(); requestAnimationFrame(() => { try { fitRef.current?.fit(); terminalRef.current?.scrollToBottom() } catch {} }) }}/>
+    <div className="xterm-host" ref={hostRef} onClick={() => { terminalRef.current?.focus(); requestAnimationFrame(() => { try { fitRef.current?.fit() } catch {} }) }}/>
+    {selectionVisible && <div className="terminal-selection-actions"><button type="button" onPointerDown={e=>e.preventDefault()} onClick={copySelection}><Copy size={14}/> Copy</button><button type="button" onPointerDown={e=>e.preventDefault()} onClick={pasteClipboard}><Download size={14}/> Paste</button></div>}
+    <div className="terminal-keybar" onPointerDown={e=>e.preventDefault()}>
+      {controls.map(key=><button type="button" key={key} onClick={()=>sendTerminalKey(key)}>{key}</button>)}
+      <button type="button" className={ctrlArmed?'armed':''} onClick={()=>{setCtrlArmed(v=>!v);setShiftArmed(false)}}>CTRL</button>
+      <button type="button" className={shiftArmed?'armed':''} onClick={()=>{setShiftArmed(v=>!v);setCtrlArmed(false)}}>SHIFT</button>
+    </div>
   </div>
 }
 
