@@ -65,6 +65,7 @@ jobs:
             rsvg-convert -w "$2" -h "$2" public/vpsx-icon.svg -o "android/app/src/main/res/mipmap-$1/ic_launcher.png"
             cp "android/app/src/main/res/mipmap-$1/ic_launcher.png" "android/app/src/main/res/mipmap-$1/ic_launcher_round.png"
           done
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
 
       - name: Build debug APK
         run: |
