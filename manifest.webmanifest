@@ -1,7 +1,7 @@
 {
-  "name": "VPS Placer",
-  "short_name": "VPS Placer",
-  "description": "A simple VPS control center",
+  "name": "VpsX",
+  "short_name": "VpsX",
+  "description": "Kelola server VPS dalam satu workspace.",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#111318",
