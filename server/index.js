@@ -13,7 +13,7 @@ const port = Number(process.env.PORT || 3001)
 const dataDir = process.env.DATA_DIR || '/data'
 const dataFile = path.join(dataDir, 'workspace.json')
 const encryptionKey = Buffer.from(process.env.VPS_PLACER_ENCRYPTION_KEY || '', 'base64')
-const allowedOrigins = new Set(['https://zeroodevelopercode.github.io', 'capacitor://localhost', 'http://localhost', 'https://localhost'])
+const allowedOrigins = new Set(['https://zelldacoder.my.id', 'https://www.zelldacoder.my.id', 'https://zeroodevelopercode.github.io', 'capacitor://localhost', 'http://localhost', 'https://localhost'])
 const SESSION_DAYS = 30
 
 if (encryptionKey.length !== 32) throw new Error('VPS_PLACER_ENCRYPTION_KEY must be a base64-encoded 32-byte key')
