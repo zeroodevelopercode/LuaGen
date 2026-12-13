@@ -515,7 +515,25 @@ export default function App() {
   const changeTerminalTheme = value => { setTerminalTheme(value); localStorage.setItem('vps_placer_terminal_theme', value) }
   const changeTerminalFont = delta => setTerminalFontSize(value => { const next = Math.max(10, Math.min(22, value + delta)); localStorage.setItem('vps_placer_terminal_font_size', String(next)); return next })
   const closeTerminalSession = () => { setTerminalSessionOpen(false); setTerminalHeaderVisible(true); setTerminalInfoOpen(false) }
-  const powerOffTerminalSession = () => { setTerminalSessionOpen(false); setActiveTerminalSession(''); setTerminalHeaderVisible(true); setTerminalInfoOpen(false); setTerminalConnection('disconnected') }
+  const powerOffTerminalSession = async () => {
+    if (!current || !selectedTerminalSession) return
+    try {
+      await apiRequest('/api/terminal/poweroff', { token, method: 'POST', body: JSON.stringify({ serverId: current.id, sessionId: selectedTerminalSession.id }) })
+      setTerminalSessions(all => {
+        const updated = { ...all, [current.id]: (all[current.id] || []).filter(session => session.id !== selectedTerminalSession.id) }
+        localStorage.setItem('vps_placer_terminal_sessions', JSON.stringify(updated))
+        return updated
+      })
+      setTerminalSessionOpen(false)
+      setActiveTerminalSession('')
+      setTerminalHeaderVisible(true)
+      setTerminalInfoOpen(false)
+      setTerminalConnection('disconnected')
+      setNotice('Session berhasil dimatikan.')
+    } catch (error) {
+      setNotice(error.message || 'Session gagal dimatikan. Session tetap berjalan.')
+    }
+  }
   const revealTerminalHeader = () => { setTerminalHeaderVisible(true); setTerminalHeaderDragging(false); setTerminalHeaderDragX(0) }
 
   const toggleToolsMenu = () => {
