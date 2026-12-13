@@ -28,7 +28,13 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
+      - name: Read app version
+        id: app_version
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
       - name: Build web app
+        env:
+          VITE_APP_VERSION: ${{ steps.app_version.outputs.version }}
         run: npm run build
 
       - name: Setup Java
@@ -49,6 +55,17 @@ jobs:
       - name: Sync Capacitor
         run: npx cap sync android
 
+      - name: Apply VpsX launcher icon
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y librsvg2-bin
+          mkdir -p android/app/src/main/res/mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}
+          for spec in "mdpi 48" "hdpi 72" "xhdpi 96" "xxhdpi 144" "xxxhdpi 192"; do
+            set -- $spec
+            rsvg-convert -w "$2" -h "$2" public/vpsx-icon.svg -o "android/app/src/main/res/mipmap-$1/ic_launcher.png"
+            cp "android/app/src/main/res/mipmap-$1/ic_launcher.png" "android/app/src/main/res/mipmap-$1/ic_launcher_round.png"
+          done
+
       - name: Build debug APK
         run: |
           cd android
@@ -67,9 +84,11 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: vpsx-latest
-          name: VpsX Latest APK
+          name: VpsX v${{ steps.app_version.outputs.version }}
           body: |
-            APK terbaru VpsX yang dibangun otomatis dari branch main.
+            VpsX v${{ steps.app_version.outputs.version }}.
+            APK terbaru yang dibangun otomatis dari branch main.
+            Commit: ${{ github.sha }}
             Unduh app-debug.apk pada bagian Assets.
           files: android/app/build/outputs/apk/debug/app-debug.apk
           make_latest: true
