@@ -37,7 +37,10 @@ jobs:
       - name: Build web app
         env:
           VITE_APP_VERSION: ${{ steps.app_version.outputs.version }}
-        run: npm run build
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
+        run: |
+          test -n "$VITE_API_URL" || (echo "VITE_API_URL repository variable is missing" && exit 1)
+          npm run build
 
       - name: Setup Java
         uses: actions/setup-java@v4
