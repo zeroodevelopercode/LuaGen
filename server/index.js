@@ -148,11 +148,11 @@ function rateAllowed(req, res) {
   return true
 }
 
-async function readBody(req) {
+async function readBody(req, maxBytes = 16_384) {
   let raw = ''
   for await (const chunk of req) {
     raw += chunk
-    if (raw.length > 16_384) throw new Error('Request body too large')
+    if (raw.length > maxBytes) throw new Error('Request body too large')
   }
   return raw ? JSON.parse(raw) : {}
 }
@@ -435,10 +435,10 @@ const server = http.createServer(async (req, res) => {
         const encodedPath = filePath.split('/').map(encodeURIComponent).join('/')
         const data = await githubAppRequest(base + '/contents/' + encodedPath + '?ref=' + encodeURIComponent(branch))
         if (data.encoding !== 'base64' || typeof data.content !== 'string') return send(res, 415, { error: 'Format file tidak didukung editor.' })
-        return send(res, 200, { path: filePath, sha: data.sha, content: Buffer.from(data.content.replace(/\\n/g, ''), 'base64').toString('utf8') })
+        return send(res, 200, { path: filePath, sha: data.sha, content: Buffer.from(data.content.replace(/\n/g, ''), 'base64').toString('utf8') })
       }
       if (req.method === 'PUT' && action === 'file') {
-        const body = await readBody(req)
+        const body = await readBody(req, 600_000)
         const filePath = String(body.path || '')
         const branch = String(body.branch || repository.default_branch)
         const content = String(body.content ?? '')
