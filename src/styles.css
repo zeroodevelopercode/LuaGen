@@ -801,3 +801,17 @@ button:focus:not(:focus-visible){outline:none}
 .update-sheet-status{margin:12px 0 0;color:#aab6c7;font-size:11px;line-height:1.55}
 button.update-sheet-download{width:100%;border:0;cursor:pointer;justify-content:flex-start}
 button.update-sheet-download:disabled{opacity:.72;cursor:default}
+
+
+/* Mobile terminal navigation and selection controls */
+.live-terminal-wrap{position:relative}
+.xterm-host .xterm-selection div{background:#fff!important}
+.xterm-host .xterm-screen{user-select:text;-webkit-user-select:text}
+.terminal-keybar{position:absolute;z-index:8;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));display:flex;align-items:center;justify-content:center;gap:5px;padding:7px 6px;border:1px solid #3b4555;border-radius:13px;background:rgba(25,30,40,.96);box-shadow:0 8px 26px #0008;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);overflow-x:auto;scrollbar-width:none}
+.terminal-keybar::-webkit-scrollbar{display:none}
+.terminal-keybar button{flex:1 0 auto;min-width:34px;height:34px;padding:0 8px;border:1px solid #465164;border-radius:8px;background:#303948;color:#edf2fa;font:700 11px ui-monospace,monospace;touch-action:manipulation}
+.terminal-keybar button:active,.terminal-keybar button.armed{background:#edf2fa;color:#151a22;border-color:#fff}
+.terminal-keybar button:nth-child(n+5){font-size:9px}
+.terminal-selection-actions{position:absolute;z-index:12;left:50%;bottom:calc(56px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:flex;gap:7px;padding:6px;border:1px solid #566174;border-radius:11px;background:#f4f6fa;box-shadow:0 8px 24px #0009}
+.terminal-selection-actions button{display:flex;align-items:center;gap:6px;min-height:34px;padding:0 12px;border:0;border-radius:7px;background:#202938;color:#fff;font:700 11px Manrope,sans-serif}
+@media(max-width:620px){.terminal-keybar{gap:4px;padding:6px 4px}.terminal-keybar button{min-width:31px;height:33px;padding:0 6px}.xterm-host{padding-bottom:58px}}
