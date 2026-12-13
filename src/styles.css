@@ -792,3 +792,12 @@ button:focus:not(:focus-visible){outline:none}
 .secret-library-modal .terminal-info-heading{min-height:36px}
 .secret-library-modal .terminal-info-heading button,.secret-library-modal .terminal-info-close{display:none!important}
 @media(max-width:620px){.app-info-count{min-height:68px}.app-info-group-title{padding-top:10px}}
+
+
+.native-update-progress{display:flex;align-items:center;gap:12px;margin-top:16px}
+.native-update-progress-track{height:8px;flex:1;overflow:hidden;border-radius:99px;background:#303744}
+.native-update-progress-track span{display:block;height:100%;border-radius:inherit;background:#dce5f2;transition:width .25s ease}
+.native-update-progress>strong{min-width:92px;color:#e6edf7;font-size:11px;text-align:right}
+.update-sheet-status{margin:12px 0 0;color:#aab6c7;font-size:11px;line-height:1.55}
+button.update-sheet-download{width:100%;border:0;cursor:pointer;justify-content:flex-start}
+button.update-sheet-download:disabled{opacity:.72;cursor:default}
