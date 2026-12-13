@@ -1,5 +1,5 @@
 import http from 'node:http'
-import { createHash, createCipheriv, createDecipheriv, randomBytes, randomUUID, timingSafeEqual, scrypt as scryptCallback } from 'node:crypto'
+import { createHash, createCipheriv, createDecipheriv, createSign, randomBytes, randomUUID, timingSafeEqual, scrypt as scryptCallback } from 'node:crypto'
 import { promisify } from 'node:util'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
@@ -148,11 +148,11 @@ function rateAllowed(req, res) {
   return true
 }
 
-async function readBody(req) {
+async function readBody(req, maxBytes = 16_384) {
   let raw = ''
   for await (const chunk of req) {
     raw += chunk
-    if (raw.length > 16_384) throw new Error('Request body too large')
+    if (raw.length > maxBytes) throw new Error('Request body too large')
   }
   return raw ? JSON.parse(raw) : {}
 }
@@ -170,6 +170,85 @@ function findSession(req) {
   const hash = tokenHash(header.slice(7))
   const session = store.sessions.find(item => item.tokenHash === hash && item.expiresAt > Date.now())
   return session ? store.users.find(user => user.id === session.userId) : null
+}
+
+
+let githubInstallationToken = ''
+let githubInstallationTokenExpiresAt = 0
+
+function base64url(value) {
+  return Buffer.from(value).toString('base64url')
+}
+
+async function getGitHubInstallationToken() {
+  if (githubInstallationToken && githubInstallationTokenExpiresAt > Date.now() + 60_000) return githubInstallationToken
+  const appId = String(process.env.GITHUB_APP_ID || '')
+  const installationId = String(process.env.GITHUB_APP_INSTALLATION_ID || '')
+  const keyPath = process.env.GITHUB_APP_PRIVATE_KEY_PATH || '/etc/vps-placer/secrets/github-app.pem'
+  if (!/^\d+$/.test(appId) || !/^\d+$/.test(installationId)) throw new Error('GitHub App belum dikonfigurasi di backend VpsX.')
+  const privateKey = await fs.readFile(keyPath, 'utf8')
+  const now = Math.floor(Date.now() / 1000)
+  const unsigned = base64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' })) + '.' + base64url(JSON.stringify({ iat: now - 30, exp: now + 540, iss: appId }))
+  const signer = createSign('RSA-SHA256')
+  signer.update(unsigned)
+  signer.end()
+  const jwt = unsigned + '.' + signer.sign(privateKey).toString('base64url')
+  const response = await fetch('https://api.github.com/app/installations/' + installationId + '/access_tokens', {
+    method: 'POST',
+    headers: { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + jwt, 'X-GitHub-Api-Version': '2022-11-28' }
+  })
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok || !data.token) throw new Error(data.message || 'GitHub App gagal membuat installation token.')
+  githubInstallationToken = data.token
+  githubInstallationTokenExpiresAt = Date.parse(data.expires_at || '') || Date.now() + 50 * 60_000
+  return githubInstallationToken
+}
+
+async function githubAppRequest(apiPath, options = {}) {
+  const token = await getGitHubInstallationToken()
+  const response = await fetch('https://api.github.com' + apiPath, {
+    ...options,
+    headers: {
+      Accept: 'application/vnd.github+json',
+      Authorization: 'Bearer ' + token,
+      'X-GitHub-Api-Version': '2022-11-28',
+      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(options.headers || {})
+    }
+  })
+  const data = await response.json().catch(() => ({}))
+  if (!response.ok) {
+    const error = new Error(data.message || 'GitHub API request gagal.')
+    error.status = response.status
+    throw error
+  }
+  return data
+}
+
+async function getGitHubInstallationRepositories() {
+  const data = await githubAppRequest('/installation/repositories?per_page=100')
+  const allowed = String(process.env.GITHUB_APP_ALLOWED_REPOSITORY || 'zeroodevelopercode/LuaGen').toLowerCase()
+  return (data.repositories || []).filter(item => item.full_name?.toLowerCase() === allowed).map(item => ({
+    id: item.id, name: item.name, full_name: item.full_name, private: item.private,
+    default_branch: item.default_branch, html_url: item.html_url, description: item.description
+  }))
+}
+
+async function requireGitHubRepository(owner, name) {
+  if (!/^[A-Za-z0-9_.-]{1,100}$/.test(owner) || !/^[A-Za-z0-9_.-]{1,100}$/.test(name)) {
+    const error = new Error('Identitas repository tidak valid.')
+    error.status = 400
+    throw error
+  }
+  const fullName = owner + '/' + name
+  const repositories = await getGitHubInstallationRepositories()
+  const repository = repositories.find(item => item.full_name.toLowerCase() === fullName.toLowerCase())
+  if (!repository) {
+    const error = new Error('Repository belum diizinkan pada instalasi GitHub App VpsX.')
+    error.status = 403
+    throw error
+  }
+  return repository
 }
 
 function isPublicAddress(address) {
@@ -326,6 +405,55 @@ const server = http.createServer(async (req, res) => {
 
     const user = findSession(req)
     if (!user) return send(res, 401, { error: 'Sesi berakhir. Silakan masuk kembali.' })
+
+
+    if (req.method === 'GET' && url.pathname === '/api/github/repos') {
+      const repositories = await getGitHubInstallationRepositories()
+      return send(res, 200, { connected: repositories.length > 0, repositories })
+    }
+
+    const githubRoute = url.pathname.match(/^\/api\/github\/repos\/([^/]+)\/([^/]+)\/(branches|tree|file)$/)
+    if (githubRoute) {
+      const owner = decodeURIComponent(githubRoute[1])
+      const repoName = decodeURIComponent(githubRoute[2])
+      const action = githubRoute[3]
+      const repository = await requireGitHubRepository(owner, repoName)
+      const base = '/repos/' + encodeURIComponent(owner) + '/' + encodeURIComponent(repoName)
+      if (req.method === 'GET' && action === 'branches') {
+        const data = await githubAppRequest(base + '/branches?per_page=100')
+        return send(res, 200, { branches: data.map(item => ({ name: item.name })) })
+      }
+      if (req.method === 'GET' && action === 'tree') {
+        const branch = String(url.searchParams.get('branch') || repository.default_branch)
+        const data = await githubAppRequest(base + '/git/trees/' + encodeURIComponent(branch) + '?recursive=1')
+        return send(res, 200, { tree: (data.tree || []).filter(item => item.type === 'blob').slice(0, 1500), truncated: Boolean(data.truncated) })
+      }
+      if (req.method === 'GET' && action === 'file') {
+        const filePath = String(url.searchParams.get('path') || '')
+        const branch = String(url.searchParams.get('branch') || repository.default_branch)
+        if (!filePath || filePath.startsWith('/') || filePath.split('/').some(part => part === '..')) return send(res, 400, { error: 'Path file tidak valid.' })
+        const encodedPath = filePath.split('/').map(encodeURIComponent).join('/')
+        const data = await githubAppRequest(base + '/contents/' + encodedPath + '?ref=' + encodeURIComponent(branch))
+        if (data.encoding !== 'base64' || typeof data.content !== 'string') return send(res, 415, { error: 'Format file tidak didukung editor.' })
+        return send(res, 200, { path: filePath, sha: data.sha, content: Buffer.from(data.content.replace(/\n/g, ''), 'base64').toString('utf8') })
+      }
+      if (req.method === 'PUT' && action === 'file') {
+        const body = await readBody(req, 600_000)
+        const filePath = String(body.path || '')
+        const branch = String(body.branch || repository.default_branch)
+        const content = String(body.content ?? '')
+        const sha = String(body.sha || '')
+        const message = String(body.message || 'Update from VpsX Cloud Studio').trim().slice(0, 200)
+        if (!filePath || filePath.startsWith('/') || filePath.split('/').some(part => part === '..') || !sha || content.length > 500_000) return send(res, 400, { error: 'Data file tidak valid atau ukuran file terlalu besar.' })
+        const encodedPath = filePath.split('/').map(encodeURIComponent).join('/')
+        const data = await githubAppRequest(base + '/contents/' + encodedPath, {
+          method: 'PUT',
+          body: JSON.stringify({ message: message || 'Update from VpsX Cloud Studio', content: Buffer.from(content, 'utf8').toString('base64'), sha, branch })
+        })
+        return send(res, 200, { sha: data.content?.sha, commit: data.commit?.html_url })
+      }
+      return send(res, 405, { error: 'Method not allowed' })
+    }
 
     if (req.method === 'POST' && url.pathname === '/api/terminal/poweroff') {
       const body = await readBody(req)
@@ -531,7 +659,7 @@ const server = http.createServer(async (req, res) => {
     }
     return send(res, 405, { error: 'Method not allowed' })
   } catch (error) {
-    const status = /too large/i.test(error.message) ? 413 : /JSON|Unexpected token/i.test(error.message) ? 400 : 400
+    const status = error.status || (/too large/i.test(error.message) ? 413 : /JSON|Unexpected token/i.test(error.message) ? 400 : 400)
     return send(res, status, { error: status === 413 ? 'Request body terlalu besar.' : error.message || 'Request tidak valid.' })
   }
 })
