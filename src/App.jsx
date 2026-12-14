@@ -221,8 +221,8 @@ function LiveTerminal({ token, serverId, sessionId, themeName, fontSize, onTheme
         socket.addEventListener('message', event => {
           let message
           try { message = JSON.parse(event.data) } catch { return }
-          if (message.type === 'ready') { setConnection('connected'); terminal.focus() }
-          else if (message.type === 'output') { setHasOutput(true); const binary = atob(message.data); const bytes = Uint8Array.from(binary, char => char.charCodeAt(0)); terminal.write(new TextDecoder().decode(bytes)) }
+          if (message.type === 'ready') { terminal.focus() }
+          else if (message.type === 'output') { setHasOutput(true); setConnection('connected'); const binary = atob(message.data); const bytes = Uint8Array.from(binary, char => char.charCodeAt(0)); terminal.write(new TextDecoder().decode(bytes)) }
           else if (message.type === 'error') terminal.write('\r\n\x1b[31m' + String(message.message || 'SSH error') + '\x1b[0m\r\n')
         })
         socket.addEventListener('close', () => setConnection('disconnected'))
