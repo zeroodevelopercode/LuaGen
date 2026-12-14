@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Github, Folder, FolderOpen, FileCode2, Search, Save, GitBranch, ChevronRight, LoaderCircle, ExternalLink, RefreshCw, Terminal as TerminalIcon, CircleDot } from 'lucide-react'
+import { Github, Folder, FolderOpen, FileCode2, Search, GitBranch, ChevronRight, LoaderCircle, ExternalLink, RefreshCw, Terminal as TerminalIcon, CircleDot } from 'lucide-react'
 import { Terminal as XTerminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 
@@ -143,7 +143,6 @@ export default function CloudStudio({ token, terminalServerId, sidebarOpen, back
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [stage, setStage] = useState('repos')
-  const [commitMessage, setCommitMessage] = useState('Update from VpsX Cloud Studio')
   const [expanded, setExpanded] = useState(() => new Set())
   const [pullDistance, setPullDistance] = useState(0)
   const [openFiles, setOpenFiles] = useState([])
@@ -244,26 +243,6 @@ export default function CloudStudio({ token, terminalServerId, sidebarOpen, back
       setDraft(saved !== null ? saved : data.content)
       setStage('editor')
       onSidebarOpenChange(false)
-    } catch (e) { setError(e.message) } finally { setBusy(false) }
-  }
-
-  const saveDraft = () => {
-    if (!file || !repo) return
-    localStorage.setItem('vpsx_studio_draft:' + repo.full_name + ':' + branch + ':' + file.path, draft)
-    setNotice('Draft tersimpan di perangkat.')
-  }
-
-  const pushFile = async () => {
-    if (!file || !repo) return
-    setBusy(true); setError(''); setNotice('')
-    try {
-      const data = await request('/api/github/repos/' + encodeURIComponent(repo.full_name.split('/')[0]) + '/' + encodeURIComponent(repo.name) + '/file', token, {
-        method: 'PUT',
-        body: JSON.stringify({ path: file.path, branch, content: draft, sha: file.sha, message: commitMessage })
-      })
-      setFile({ ...file, sha: data.sha, content: draft })
-      localStorage.removeItem('vpsx_studio_draft:' + repo.full_name + ':' + branch + ':' + file.path)
-      setNotice('Perubahan berhasil di-commit ke GitHub.')
     } catch (e) { setError(e.message) } finally { setBusy(false) }
   }
 
