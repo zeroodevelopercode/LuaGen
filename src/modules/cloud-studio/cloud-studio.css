@@ -214,3 +214,6 @@
  .cloud-studio-page .studio-open-tabs button{height:48px}
  .cloud-studio-page .studio-terminal-host{padding:0}
 }
+
+.main-area:has(.cloud-studio-page){padding-bottom:0!important}
+.cloud-studio-page{height:100%;min-height:0}
