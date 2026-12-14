@@ -55,7 +55,7 @@ function TreeItems({ items, depth = 0, expanded, onToggle, onOpenFile, selectedP
       </button>)
 }
 
-export default function CloudStudio({ token, sidebarOpen, onSidebarOpenChange, onWorkspaceChange, onBackToRepos }) {
+export default function CloudStudio({ token, sidebarOpen, backSignal, onSidebarOpenChange, onWorkspaceChange, onBackToRepos }) {
   const [repos, setRepos] = useState([])
   const [repo, setRepo] = useState(null)
   const [branch, setBranch] = useState('')
@@ -101,6 +101,13 @@ export default function CloudStudio({ token, sidebarOpen, onSidebarOpenChange, o
     if (stage === 'repos') onWorkspaceChange(false, '')
     else if (repo) onWorkspaceChange(true, repo.name)
   }, [stage, repo?.name])
+
+  useEffect(() => {
+    if (!backSignal) return
+    setStage('repos'); setRepo(null); setFile(null); setDraft(''); setQuery('')
+    onSidebarOpenChange(false)
+    onBackToRepos()
+  }, [backSignal])
 
   useEffect(() => {
     if (!sidebarOpen) return
