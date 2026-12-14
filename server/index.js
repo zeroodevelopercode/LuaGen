@@ -131,6 +131,10 @@ function send(res, status, body) {
   res.end(JSON.stringify(body))
 }
 
+function shellQuote(value) {
+  return "'" + String(value).replace(/'/g, "'\\''") + "'"
+}
+
 function tokenHash(token) {
   return createHash('sha256').update(token).digest('hex')
 }
@@ -493,7 +497,11 @@ const server = http.createServer(async (req, res) => {
       const body = await readBody(req)
       const serverId = String(body.serverId || '')
       const sessionId = String(body.sessionId || '')
+      const repoFullName = String(body.repoFullName || '')
+      const branch = String(body.branch || '')
       if (!/^[0-9a-f-]{36}$/i.test(serverId) || !/^session-[a-zA-Z0-9-]{1,80}$/.test(sessionId)) return send(res, 400, { error: 'Identitas sesi terminal tidak valid.' })
+      if (!/^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(repoFullName) || !branch || branch.length > 255 || /[\x00-\x1f\x7f]/.test(branch)) return send(res, 400, { error: 'Repository atau branch terminal tidak valid.' })
+      const repository = await requireGitHubRepository(...repoFullName.split('/'))
       const record = store.servers.find(item => item.id === serverId && item.userId === user.id)
       if (!record) return send(res, 404, { error: 'Server tidak ditemukan.' })
       if (!record.hostKeyFingerprint) return send(res, 409, { error: 'Verifikasi host key VPS terlebih dahulu.' })
@@ -541,14 +549,18 @@ const server = http.createServer(async (req, res) => {
       const body = await readBody(req)
       const serverId = String(body.serverId || '')
       const sessionId = String(body.sessionId || '')
+      const repoFullName = String(body.repoFullName || '')
+      const branch = String(body.branch || '')
       if (!/^[0-9a-f-]{36}$/i.test(serverId) || !/^session-[a-zA-Z0-9-]{1,80}$/.test(sessionId)) return send(res, 400, { error: 'Identitas sesi terminal tidak valid.' })
+      if (!/^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(repoFullName) || !branch || branch.length > 255 || /[\x00-\x1f\x7f]/.test(branch)) return send(res, 400, { error: 'Repository atau branch terminal tidak valid.' })
+      const repository = await requireGitHubRepository(...repoFullName.split('/'))
       const record = store.servers.find(item => item.id === serverId && item.userId === user.id)
       if (!record) return send(res, 404, { error: 'Server tidak ditemukan.' })
       if (!record.hostKeyFingerprint) return send(res, 409, { error: 'Verifikasi host key VPS terlebih dahulu.' })
       const activeCount = [...activeTerminalSockets.values()].filter(item => item.userId === user.id).length
       if (activeCount >= MAX_TERMINALS_PER_USER) return send(res, 429, { error: 'Batas sesi terminal aktif tercapai.' })
       const ticket = randomBytes(32).toString('base64url')
-      terminalTickets.set(tokenHash(ticket), { userId: user.id, serverId, sessionId, expiresAt: Date.now() + TERMINAL_TICKET_TTL })
+      terminalTickets.set(tokenHash(ticket), { userId: user.id, serverId, sessionId, repoFullName: repository.full_name, branch, expiresAt: Date.now() + TERMINAL_TICKET_TTL })
       return send(res, 200, { ticket, expiresIn: TERMINAL_TICKET_TTL })
     }
 
@@ -745,7 +757,7 @@ websocketServer.on('connection', (ws, req, grant) => {
       shell.on('close', () => { if (ws.readyState === 1) ws.close(1000, 'Terminal session closed'); cleanup() })
       if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'ready', username: record.username, persistent }))
     }
-    const openRegularShell = () => {
+    const openRegularShell = workspacePath => {
       client.shell({ term: 'xterm-256color', cols: 100, rows: 30 }, (error, shell) => {
         if (error) {
           if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'error', message: 'Tidak dapat membuka shell SSH: ' + String(error.message || 'unknown error').slice(0, 140) }))
@@ -754,19 +766,71 @@ websocketServer.on('connection', (ws, req, grant) => {
           return
         }
         attach(shell, false)
+        if (workspacePath) shell.write('cd ' + workspaceQuoted + '\\n')
       })
     }
-    client.exec('command -v tmux', (checkError, checkStream) => {
-      if (checkError) return openRegularShell()
+    const openTerminal = workspacePath => {
+      client.exec('command -v tmux', (checkError, checkStream) => {
+      if (checkError) return openRegularShell(workspacePath)
       let tmuxPath = ''
       checkStream.on('data', data => { tmuxPath += data.toString().trim() })
       checkStream.once('close', code => {
-        if (code !== 0 || !tmuxPath) return openRegularShell()
-        client.exec(tmuxPath + ' new-session -A -s ' + tmuxSession, { pty: { term: 'xterm-256color', cols: 100, rows: 30 } }, (error, shell) => {
-          if (error) return openRegularShell()
+        if (code !== 0 || !tmuxPath) return openRegularShell(workspacePath)
+        client.exec(tmuxPath + ' new-session -A -s ' + tmuxSession + (workspacePath ? ' -c ' + workspaceQuoted : ''), { pty: { term: 'xterm-256color', cols: 100, rows: 30 } }, (error, shell) => {
+          if (error) return openRegularShell(workspacePath)
           attach(shell, true)
         })
       })
+    })
+    }
+    const prepareWorkspace = async () => {
+      if (!grant.repoFullName || !grant.branch) return null
+      const [owner, name] = grant.repoFullName.split('/')
+      const token = await getGitHubInstallationToken()
+      const response = await fetch('https://api.github.com/repos/' + owner + '/' + name + '/tarball/' + encodeURIComponent(grant.branch), {
+        headers: { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + token, 'X-GitHub-Api-Version': '2022-11-28' },
+        signal: AbortSignal.timeout(90000)
+      })
+      if (!response.ok) throw new Error('GitHub gagal mengirim source repository (' + response.status + ').')
+      const archive = Buffer.from(await response.arrayBuffer())
+      if (!archive.length || archive.length > 40 * 1024 * 1024) throw new Error('Ukuran source repository kosong atau melebihi batas 40 MB.')
+      const revisionPart = response.url.split('/').find(part => /^[0-9a-f]{40}$/i.test(part))
+      const revision = revisionPart ? revisionPart.slice(0, 12) : createHash('sha256').update(archive).digest('hex').slice(0, 12)
+      const home = await new Promise((resolve, reject) => {
+        let output = ''
+        client.exec('printf %s "$HOME"', (error, remoteStream) => {
+          if (error) return reject(error)
+          remoteStream.on('data', chunk => { output += chunk.toString() })
+          remoteStream.once('close', code => code === 0 && output.startsWith('/') ? resolve(output.trim()) : reject(new Error('Tidak dapat membaca home directory VPS.')))
+        })
+      })
+      const workspacePath = home + '/vpsx-workspaces/' + owner + '-' + name + '-' + revision
+      const archivePath = home + '/.vpsx-source-' + randomBytes(8).toString('hex') + '.tar.gz'
+      await new Promise((resolve, reject) => {
+        client.sftp((error, sftp) => {
+          if (error) return reject(error)
+          const output = sftp.createWriteStream(archivePath, { mode: 0o600 })
+          output.once('error', reject)
+          output.once('close', resolve)
+          output.end(archive)
+        })
+      })
+      const command = 'mkdir -p ' + shellQuote(workspacePath) + ' && if [ ! -f ' + shellQuote(workspacePath + '/.vpsx-ready') + ' ]; then tar -xzf ' + shellQuote(archivePath) + ' --strip-components=1 -C ' + shellQuote(workspacePath) + ' && touch ' + shellQuote(workspacePath + '/.vpsx-ready'); fi; result=$?; rm -f ' + shellQuote(archivePath) + '; exit $result'
+      await new Promise((resolve, reject) => {
+        let output = ''
+        client.exec(command, { timeout: 120000 }, (error, remoteStream) => {
+          if (error) return reject(error)
+          remoteStream.on('data', chunk => { output += chunk.toString() })
+          remoteStream.stderr.on('data', chunk => { output += chunk.toString() })
+          remoteStream.once('close', code => code === 0 ? resolve() : reject(new Error('Gagal menyiapkan source repository: ' + output.trim().slice(-220))))
+        })
+      })
+      return workspacePath
+    }
+    prepareWorkspace().then(openTerminal).catch(error => {
+      if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'error', message: String(error.message || 'Repository gagal disiapkan').slice(0, 220) }))
+      cleanup()
+      if (ws.readyState === 1) ws.close(1011, 'Repository workspace failed')
     })
   })
   ws.on('message', raw => {
