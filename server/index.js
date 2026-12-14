@@ -762,7 +762,7 @@ websocketServer.on('connection', (ws, req, grant) => {
           return
         }
         attach(shell, false)
-        if (workspacePath) shell.write('cd ' + shellQuote(workspacePath) + '\\n')
+        if (workspacePath) shell.write('cd ' + workspaceQuoted + '\\n')
       })
     }
     const openTerminal = workspacePath => {
@@ -772,7 +772,7 @@ websocketServer.on('connection', (ws, req, grant) => {
       checkStream.on('data', data => { tmuxPath += data.toString().trim() })
       checkStream.once('close', code => {
         if (code !== 0 || !tmuxPath) return openRegularShell(workspacePath)
-        client.exec(tmuxPath + ' new-session -A -s ' + tmuxSession + (workspacePath ? ' -c ' + shellQuote(workspacePath) : ''), { pty: { term: 'xterm-256color', cols: 100, rows: 30 } }, (error, shell) => {
+        client.exec(tmuxPath + ' new-session -A -s ' + tmuxSession + (workspacePath ? ' -c ' + workspaceQuoted : ''), { pty: { term: 'xterm-256color', cols: 100, rows: 30 } }, (error, shell) => {
           if (error) return openRegularShell(workspacePath)
           attach(shell, true)
         })
@@ -785,11 +785,12 @@ websocketServer.on('connection', (ws, req, grant) => {
       const token = await getGitHubInstallationToken()
       const workspaceName = owner + '-' + name
       const workspacePath = '$HOME/vpsx-workspaces/' + workspaceName
+      const workspaceQuoted = '"$HOME/vpsx-workspaces/' + workspaceName + '"'
       const askpassName = '.vpsx-askpass-' + createHash('sha256').update(grant.userId + grant.repoFullName).digest('hex').slice(0, 12)
-      const askpassPath = '$HOME/' + askpassName
+      const askpassPath = '"$HOME/' + askpassName + '"'
       const askpassScript = '#!/bin/sh\\ncase "$1" in *Username*) printf "%s\\n" "x-access-token";; *) printf "%s\\n" "' + token + '";; esac\\n'
       const encodedScript = Buffer.from(askpassScript).toString('base64')
-      const command = 'set -e; mkdir -p "$HOME/vpsx-workspaces"; printf %s ' + shellQuote(encodedScript) + ' | base64 -d > ' + shellQuote(askpassPath) + '; chmod 700 ' + shellQuote(askpassPath) + '; trap ' + shellQuote('rm -f ' + askpassPath) + ' EXIT; export GIT_ASKPASS=' + shellQuote(askpassPath) + ' GIT_TERMINAL_PROMPT=0; if [ ! -d ' + shellQuote(workspacePath + '/.git') + ' ]; then git clone --branch ' + shellQuote(grant.branch) + ' --single-branch https://github.com/' + owner + '/' + name + '.git ' + shellQuote(workspacePath) + '; else git -C ' + shellQuote(workspacePath) + ' fetch origin ' + shellQuote(grant.branch) + '; fi'
+      const command = 'set -e; mkdir -p "$HOME/vpsx-workspaces"; printf %s ' + shellQuote(encodedScript) + ' | base64 -d > ' + askpassPath + '; chmod 700 ' + askpassPath + '; trap ' + shellQuote('rm -f "$HOME/' + askpassName + '"') + ' EXIT; export GIT_ASKPASS=' + askpassPath + ' GIT_TERMINAL_PROMPT=0; if [ ! -d ' + workspaceQuoted + '/.git ]; then git clone --branch ' + shellQuote(grant.branch) + ' --single-branch https://github.com/' + owner + '/' + name + '.git ' + workspaceQuoted + '; else git -C ' + workspaceQuoted + ' fetch origin ' + shellQuote(grant.branch) + '; fi'
       return new Promise((resolve, reject) => {
         let output = ''
         client.exec(command, { timeout: 120000 }, (error, remoteStream) => {
