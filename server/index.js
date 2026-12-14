@@ -734,6 +734,9 @@ websocketServer.on('connection', (ws, req, grant) => {
   let stream = null
   let closed = false
   let heartbeatAlive = true
+  let sshReady = false
+  let syncWatcherPidPath = ''
+  let syncTokenRefresh = null
   const heartbeat = setInterval(() => {
     if (ws.readyState !== 1) return
     if (!heartbeatAlive) { ws.terminate(); cleanup(); return }
@@ -744,9 +747,15 @@ websocketServer.on('connection', (ws, req, grant) => {
     if (closed) return
     closed = true
     clearInterval(heartbeat)
+    if (syncTokenRefresh) clearInterval(syncTokenRefresh)
     activeTerminalSockets.delete(activeKey)
     try { stream?.close() } catch {}
-    try { client.end() } catch {}
+    if (syncWatcherPidPath && sshReady) {
+      const stopSync = 'if [ -f ' + shellQuote(syncWatcherPidPath) + ' ]; then kill "$(cat ' + shellQuote(syncWatcherPidPath) + ')" 2>/dev/null || true; rm -f ' + shellQuote(syncWatcherPidPath) + '; fi'
+      client.exec(stopSync, () => { try { client.end() } catch {} })
+    } else {
+      try { client.end() } catch {}
+    }
   }
   activeTerminalSockets.set(activeKey, { userId: grant.userId, ws, cleanup })
   ws.on('close', cleanup)
@@ -758,6 +767,7 @@ websocketServer.on('connection', (ws, req, grant) => {
     if (ws.readyState === 1) ws.close(1011, 'Koneksi SSH gagal')
   })
   client.on('ready', () => {
+    sshReady = true
     const tmuxBase = 'vpsx_' + createHash('sha256').update(grant.userId + ':' + grant.serverId + ':' + grant.sessionId).digest('hex').slice(0, 24)
     const tmuxSession = tmuxBase + (grant.repoFullName && grant.branch ? '_' + createHash('sha256').update(grant.repoFullName + ':' + grant.branch).digest('hex').slice(0, 10) : '')
     const attach = (shell, persistent) => {
@@ -855,6 +865,22 @@ websocketServer.on('connection', (ws, req, grant) => {
           remoteStream.once('close', code => code === 0 ? resolve() : reject(new Error('Gagal menyiapkan Git workspace: ' + output.trim().slice(-220))))
         })
       })
+      const syncId = createHash('sha256').update(grant.userId + ':' + grant.sessionId + ':' + grant.repoFullName + ':' + grant.branch).digest('hex').slice(0, 18)
+      syncWatcherPidPath = home + '/.vpsx-sync-' + syncId + '.pid'
+      const safeWorkspace = shellQuote(workspacePath)
+      const safeBranch = shellQuote(grant.branch)
+      const syncLoop = 'while :; do GIT_TERMINAL_PROMPT=0 git -C ' + safeWorkspace + ' fetch --quiet origin ' + safeBranch + ' && if [ -z "$(git -C ' + safeWorkspace + ' status --porcelain)" ]; then git -C ' + safeWorkspace + ' merge --ff-only --quiet origin/' + safeBranch + ' || true; fi; sleep 5; done'
+      const launchSync = 'if [ -f ' + shellQuote(syncWatcherPidPath) + ' ]; then kill "$(cat ' + shellQuote(syncWatcherPidPath) + ')" 2>/dev/null || true; fi; nohup sh -c ' + shellQuote(syncLoop) + ' >/dev/null 2>&1 </dev/null & echo $! > ' + shellQuote(syncWatcherPidPath)
+      await new Promise((resolve, reject) => client.exec(launchSync, error => error ? reject(error) : resolve()))
+      syncTokenRefresh = setInterval(async () => {
+        try {
+          const freshToken = await getGitHubInstallationToken()
+          await writeRemoteFile(credentialsPath, 'https://x-access-token:' + freshToken + '@github.com\\n')
+        } catch (error) {
+          console.error('Cloud Studio Git credential refresh failed:', String(error.message || error).slice(0, 160))
+        }
+      }, 30 * 60_000)
+      syncTokenRefresh.unref?.()
       return workspacePath
     }
     prepareWorkspace().then(openTerminal).catch(error => {
