@@ -374,6 +374,35 @@ const server = http.createServer(async (req, res) => {
     return send(res, 200, { ok: true, service: 'vps-placer-api', status: 'online', auth: 'workspace', ssh: 'ready', storage: 'persistent' })
   }
 
+  if (req.method === 'GET' && url.pathname === '/api/releases/latest') {
+    try {
+      const response = await fetch('https://api.github.com/repos/zeroodevelopercode/LuaGen/releases/tags/vpsx-latest', {
+        headers: {
+          Accept: 'application/vnd.github+json',
+          'X-GitHub-Api-Version': '2022-11-28',
+          'User-Agent': 'VpsX-Release-Checker'
+        },
+        signal: AbortSignal.timeout(12000)
+      })
+      const release = await response.json().catch(() => ({}))
+      if (!response.ok) {
+        return send(res, response.status === 404 ? 404 : 502, { error: release.message || 'GitHub belum dapat memberikan informasi rilis.' })
+      }
+      const apk = (release.assets || []).find(asset => asset.name === 'app-release.apk' && asset.browser_download_url)
+      return send(res, 200, {
+        id: release.id,
+        tag_name: release.tag_name,
+        name: release.name,
+        body: release.body || '',
+        published_at: release.published_at,
+        html_url: release.html_url,
+        assets: apk ? [{ name: apk.name, browser_download_url: apk.browser_download_url, size: apk.size, content_type: apk.content_type }] : []
+      })
+    } catch (error) {
+      return send(res, 502, { error: 'Gagal menghubungi GitHub untuk memeriksa pembaruan.' })
+    }
+  }
+
   try {
     if (req.method === 'POST' && (url.pathname === '/api/auth/register' || url.pathname === '/api/auth/login')) {
       if (!rateAllowed(req, res)) return
