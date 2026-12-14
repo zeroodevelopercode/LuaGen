@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Github, Folder, FileCode2, Search, RefreshCw, Save, GitBranch, ChevronRight, LoaderCircle, ExternalLink } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Github, Folder, FolderOpen, FileCode2, Search, Save, GitBranch, ChevronRight, LoaderCircle, ExternalLink, RefreshCw } from 'lucide-react'
 
 const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
 
@@ -13,7 +13,49 @@ async function request(path, token, options = {}) {
   return data
 }
 
-export default function CloudStudio({ token }) {
+function makeTree(files) {
+  const root = []
+  const folders = new Map()
+  for (const file of files) {
+    const parts = file.path.split('/')
+    let list = root
+    let parentPath = ''
+    parts.forEach((part, index) => {
+      const path = parentPath ? parentPath + '/' + part : part
+      if (index === parts.length - 1) list.push({ name: part, path, type: 'blob' })
+      else {
+        let folder = folders.get(path)
+        if (!folder) {
+          folder = { name: part, path, type: 'tree', children: [] }
+          folders.set(path, folder)
+          list.push(folder)
+        }
+        list = folder.children
+      }
+      parentPath = path
+    })
+  }
+  const sort = items => items.sort((a, b) => a.type === b.type ? a.name.localeCompare(b.name) : a.type === 'tree' ? -1 : 1)
+  const walk = items => { sort(items); items.forEach(item => item.children && walk(item.children)) }
+  walk(root)
+  return root
+}
+
+function TreeItems({ items, depth = 0, expanded, onToggle, onOpenFile, selectedPath }) {
+  return items.map(item => item.type === 'tree'
+    ? <div key={item.path}>
+        <button className="studio-tree-row" style={{ paddingLeft: 13 + depth * 14 }} onClick={() => onToggle(item.path)}>
+          <span className="studio-tree-chevron">{expanded.has(item.path) ? <ChevronRight className="turned" size={13}/> : <ChevronRight size={13}/>}</span>
+          {expanded.has(item.path) ? <FolderOpen size={16}/> : <Folder size={16}/>}<span>{item.name}</span>
+        </button>
+        {expanded.has(item.path) && <TreeItems items={item.children} depth={depth + 1} expanded={expanded} onToggle={onToggle} onOpenFile={onOpenFile} selectedPath={selectedPath}/>}
+      </div>
+    : <button key={item.path} className={'studio-tree-row studio-tree-file' + (selectedPath === item.path ? ' selected' : '')} style={{ paddingLeft: 31 + depth * 14 }} onClick={() => onOpenFile(item)}>
+        <FileCode2 size={15}/><span>{item.name}</span>
+      </button>)
+}
+
+export default function CloudStudio({ token, sidebarOpen, onSidebarOpenChange, onWorkspaceChange, onBackToRepos }) {
   const [repos, setRepos] = useState([])
   const [repo, setRepo] = useState(null)
   const [branch, setBranch] = useState('')
@@ -27,8 +69,14 @@ export default function CloudStudio({ token }) {
   const [notice, setNotice] = useState('')
   const [stage, setStage] = useState('repos')
   const [commitMessage, setCommitMessage] = useState('Update from VpsX Cloud Studio')
+  const [expanded, setExpanded] = useState(() => new Set())
+  const [pullDistance, setPullDistance] = useState(0)
+  const [refreshing, setRefreshing] = useState(false)
+  const touchStart = useRef(null)
+  const pullActive = useRef(false)
 
   const filteredTree = useMemo(() => tree.filter(item => item.path.toLowerCase().includes(query.toLowerCase())), [tree, query])
+  const folderTree = useMemo(() => makeTree(tree), [tree])
   const dirty = Boolean(file && draft !== file.content)
 
   const loadRepos = useCallback(async () => {
@@ -37,25 +85,36 @@ export default function CloudStudio({ token }) {
     try {
       const data = await request('/api/github/repos', token)
       setRepos(data.repositories || [])
-      setRepo(current => (data.repositories || []).find(item => item.full_name === current?.full_name) || null)
-      if (!data.repositories?.length) setNotice('Belum ada repository yang diizinkan untuk VpsX Cloud Studio.')
-    } catch (e) { setError(e.message) } finally { setBusy(false) }
+      setNotice(data.repositories?.length ? '' : 'Belum ada repository yang diizinkan untuk VpsX Cloud Studio.')
+    } catch (e) { setError(e.message) } finally { setBusy(false); setRefreshing(false); setPullDistance(0) }
   }, [token])
 
   useEffect(() => { loadRepos() }, [loadRepos])
   useEffect(() => {
-    const refresh = () => { if (document.visibilityState === 'visible') loadRepos() }
+    const refresh = () => { if (document.visibilityState === 'visible' && stage === 'repos') loadRepos() }
     window.addEventListener('focus', refresh)
     document.addEventListener('visibilitychange', refresh)
     return () => { window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh) }
-  }, [loadRepos])
+  }, [loadRepos, stage])
+
+  useEffect(() => {
+    if (stage === 'repos') onWorkspaceChange(false, '')
+    else if (repo) onWorkspaceChange(true, repo.name)
+  }, [stage, repo?.name])
+
+  useEffect(() => {
+    if (!sidebarOpen) return
+    const close = event => { if (event.key === 'Escape') onSidebarOpenChange(false) }
+    window.addEventListener('keydown', close)
+    return () => window.removeEventListener('keydown', close)
+  }, [sidebarOpen, onSidebarOpenChange])
 
   const loadTree = async (item, ref) => {
     setBusy(true); setError('')
     try {
       const data = await request('/api/github/repos/' + encodeURIComponent(item.full_name.split('/')[0]) + '/' + encodeURIComponent(item.name) + '/tree?branch=' + encodeURIComponent(ref), token)
       setTree(data.tree || [])
-      setFile(null); setDraft('')
+      setFile(null); setDraft(''); setExpanded(new Set())
     } catch (e) { setError(e.message) } finally { setBusy(false) }
   }
 
@@ -70,6 +129,18 @@ export default function CloudStudio({ token }) {
     } catch (e) { setError(e.message) } finally { setBusy(false) }
   }
 
+  const goBack = () => {
+    setStage('repos'); setRepo(null); setFile(null); setDraft('')
+    onSidebarOpenChange(false); onBackToRepos()
+  }
+
+  const toggleFolder = path => setExpanded(current => {
+    const next = new Set(current)
+    if (next.has(path)) next.delete(path)
+    else next.add(path)
+    return next
+  })
+
   const openFile = async item => {
     setBusy(true); setError('')
     try {
@@ -78,6 +149,7 @@ export default function CloudStudio({ token }) {
       const saved = localStorage.getItem('vpsx_studio_draft:' + repo.full_name + ':' + branch + ':' + item.path)
       setDraft(saved !== null ? saved : data.content)
       setStage('editor')
+      onSidebarOpenChange(false)
     } catch (e) { setError(e.message) } finally { setBusy(false) }
   }
 
@@ -101,30 +173,69 @@ export default function CloudStudio({ token }) {
     } catch (e) { setError(e.message) } finally { setBusy(false) }
   }
 
-  return <section className="cloud-studio">
-    {stage === 'repos' && <div className="studio-panel">
-      <div className="studio-intro"><span><Github size={25}/></span><h2>GitHub repositories</h2><p>Repository yang sudah diberi akses ke VpsX Cloud Studio akan muncul di sini.</p></div>
-      {repos.map(item => <button className="studio-repo-row" key={item.id} onClick={() => openRepo(item)}><span className="studio-file-icon"><Github size={18}/></span><span><strong>{item.name}</strong><small>{item.description || item.full_name}</small></span><ChevronRight size={17}/></button>)}
-      {!repos.length && <div className="studio-empty"><Folder size={25}/><span>{busy ? 'Memeriksa koneksi GitHub...' : 'Belum ada repository terhubung. Gunakan Connect pada header untuk memilih repository.'}</span></div>}
-      <div className="studio-repo-actions"><button className="studio-secondary" onClick={loadRepos} disabled={busy}>{busy ? <LoaderCircle className="spin" size={16}/> : <RefreshCw size={16}/>} Refresh</button><a href="https://github.com/apps/vpsx-cloud-studio/installations/new" target="_blank" rel="noreferrer"><ExternalLink size={15}/> GitHub App</a></div>
+  const onTouchStart = event => {
+    if (stage !== 'repos' || window.scrollY > 2 || refreshing) return
+    touchStart.current = event.touches[0].clientY
+    pullActive.current = true
+  }
+  const onTouchMove = event => {
+    if (!pullActive.current || touchStart.current === null) return
+    setPullDistance(Math.max(0, Math.min(104, (event.touches[0].clientY - touchStart.current) * .58)))
+  }
+  const onTouchEnd = () => {
+    if (!pullActive.current) return
+    pullActive.current = false
+    if (pullDistance >= 58) { setRefreshing(true); loadRepos() }
+    else setPullDistance(0)
+    touchStart.current = null
+  }
+
+  return <section className="cloud-studio" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}>
+    {stage === 'repos' && <div className="studio-repo-page">
+      <div className="studio-pull-indicator" style={{ height: pullDistance, opacity: pullDistance > 4 || refreshing ? 1 : 0 }}>
+        <RefreshCw size={19} style={{ transform: 'rotate(' + (pullDistance * 5) + 'deg)' }} className={refreshing ? 'spin' : ''}/>
+      </div>
+      <div className="studio-repo-list">
+        {repos.map(item => <button className="studio-repo-row" key={item.id} onClick={() => openRepo(item)} disabled={busy}>
+          <span className="studio-file-icon"><Github size={18}/></span><span><strong>{item.name}</strong><small>{item.full_name}</small></span><ChevronRight size={17}/>
+        </button>)}
+        {!repos.length && <div className="studio-empty"><Folder size={25}/><span>{busy ? 'Memuat repository...' : 'Belum ada repository yang terhubung ke VpsX.'}</span></div>}
+      </div>
+      {error && <div className="studio-message error">{error}</div>}
+      {notice && <div className="studio-message">{notice}</div>}
     </div>}
 
-    {stage === 'workspace' && repo && <div className="studio-workspace">
-      <div className="studio-repo-meta"><div><strong>{repo.name}</strong><small>{repo.full_name}</small></div><a href={repo.html_url} target="_blank" rel="noreferrer" aria-label="Open GitHub"><ExternalLink size={17}/></a></div>
-      <label className="studio-branch"><GitBranch size={16}/><select value={branch} onChange={e => {setBranch(e.target.value);loadTree(repo,e.target.value)}}>{branches.map(item => <option key={item.name} value={item.name}>{item.name}</option>)}</select></label>
-      <div className="studio-file-search"><Search size={16}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Cari file..."/></div>
-      <div className="studio-file-list">{filteredTree.map(item => <button key={item.path} onClick={() => openFile(item)}><FileCode2 size={16}/><span>{item.path}</span><ChevronRight size={15}/></button>)}</div>
-      <div className="studio-footer-note">Repository terhubung melalui GitHub App VpsX. Perubahan akan langsung di-commit ke branch yang dipilih.</div>
+    {stage !== 'repos' && repo && <div className="studio-workspace">
+      <div className="studio-workspace-toolbar">
+        <div className="studio-branch"><GitBranch size={16}/><select value={branch} onChange={e => {setBranch(e.target.value);loadTree(repo,e.target.value)}}>{branches.map(item => <option key={item.name} value={item.name}>{item.name}</option>)}</select></div>
+        <a href={repo.html_url} target="_blank" rel="noreferrer" aria-label="Open GitHub"><ExternalLink size={17}/></a>
+      </div>
+      {stage === 'workspace' && <div className="studio-workspace-empty">
+        {busy ? <LoaderCircle className="spin" size={22}/> : <Folder size={25}/>}
+        <strong>{busy ? 'Memuat repository...' : repo.full_name}</strong>
+        <span>Buka menu folder di header untuk menelusuri file dan folder repository.</span>
+      </div>}
+      {stage === 'editor' && file && <div className="studio-editor">
+        <div className="studio-editor-file"><button onClick={() => {setStage('workspace');onSidebarOpenChange(false)}}><Folder size={16}/></button><span>{file.path}</span>{dirty && <i/>}</div>
+        <textarea spellCheck="false" autoCapitalize="off" autoCorrect="off" value={draft} onChange={e => setDraft(e.target.value)} aria-label="Code editor"/>
+        <label className="studio-commit-message">Commit message<input value={commitMessage} onChange={e => setCommitMessage(e.target.value)} maxLength={200}/></label>
+        <div className="studio-editor-actions"><button className="studio-secondary" onClick={saveDraft}><Save size={16}/> Save draft</button><button className="studio-primary" onClick={pushFile} disabled={busy || !dirty}>{busy ? <LoaderCircle className="spin" size={16}/> : <Github size={16}/>} Commit & push</button></div>
+        <p className="studio-hint">Perubahan akan di-commit ke branch yang dipilih.</p>
+      </div>}
     </div>}
 
-    {stage === 'editor' && file && <div className="studio-editor">
-      <div className="studio-editor-file"><button onClick={() => setStage('workspace')}><Folder size={16}/></button><span>{file.path}</span>{dirty && <i/>}</div>
-      <textarea spellCheck="false" autoCapitalize="off" autoCorrect="off" value={draft} onChange={e => setDraft(e.target.value)} aria-label="Code editor"/>
-      <label className="studio-commit-message">Commit message<input value={commitMessage} onChange={e => setCommitMessage(e.target.value)} maxLength={200}/></label>
-      <div className="studio-editor-actions"><button className="studio-secondary" onClick={saveDraft}><Save size={16}/> Save draft</button><button className="studio-primary" onClick={pushFile} disabled={busy || !dirty}>{busy ? <LoaderCircle className="spin" size={16}/> : <Github size={16}/>} Commit & push</button></div>
-      <p className="studio-hint">Commit menggunakan izin repository dari GitHub App. Private Key tetap berada di backend VPS.</p>
+    {stage !== 'repos' && repo && sidebarOpen && <div className="studio-sidebar-backdrop" onClick={() => onSidebarOpenChange(false)}>
+      <aside className="studio-file-sidebar" onClick={event => event.stopPropagation()}>
+        <div className="studio-sidebar-heading"><div><strong>{repo.name}</strong><small>{branch}</small></div><button aria-label="Tutup daftar file" onClick={() => onSidebarOpenChange(false)}>×</button></div>
+        <div className="studio-sidebar-search"><Search size={15}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Cari file..."/></div>
+        <div className="studio-tree-list">
+          {query ? filteredTree.map(item => <button className={'studio-tree-row studio-tree-file' + (file?.path === item.path ? ' selected' : '')} key={item.path} onClick={() => openFile(item)}><FileCode2 size={15}/><span>{item.path}</span></button>)
+            : folderTree.length ? <TreeItems items={folderTree} expanded={expanded} onToggle={toggleFolder} onOpenFile={openFile} selectedPath={file?.path}/>
+            : <div className="studio-empty"><Folder size={22}/><span>{busy ? 'Memuat file...' : 'Repository ini kosong.'}</span></div>}
+        </div>
+      </aside>
     </div>}
-    {error && <div className="studio-message error">{error}</div>}
-    {notice && <div className="studio-message success">{notice}</div>}
+    {error && stage !== 'repos' && <div className="studio-message error">{error}</div>}
+    {notice && stage !== 'repos' && <div className="studio-message success">{notice}</div>}
   </section>
 }
