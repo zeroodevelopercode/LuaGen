@@ -345,10 +345,11 @@ function UpdateSheet({release,currentVersion,currentVersionCode,onClose}) {
   const [message,setMessage]=useState('')
   const [downloadId,setDownloadId]=useState(null)
   const started=useRef(false)
+  const downloadStartedAt=useRef(0)
   const native=Capacitor.isNativePlatform()&&Capacitor.getPlatform()==='android'
   const startDownload=async()=>{
     if(started.current||!apk?.browser_download_url)return
-    started.current=true;setPhase('downloading');setProgress(0);setMessage('Mengunduh paket pembaruan...')
+    started.current=true;downloadStartedAt.current=Date.now();setPhase('downloading');setProgress(0);setMessage('Mengunduh paket pembaruan...')
     try {
       const result=await NativeUpdater.startDownload({url:apk.browser_download_url})
       setDownloadId(result.downloadId)
@@ -384,7 +385,10 @@ function UpdateSheet({release,currentVersion,currentVersionCode,onClose}) {
           await NativeUpdater.installApk({downloadId})
           if(live){setPhase('awaiting');setMessage('Selesaikan konfirmasi pemasangan pada dialog Android.')}
         }else if(r.status==='failed'){started.current=false;setPhase('error');setMessage(r.reason||'Unduhan gagal.')}
-        else if(r.status==='pending'){setMessage('Menyiapkan unduhan...')}
+        else if(r.status==='pending'){
+          if(Date.now()-downloadStartedAt.current>60000){started.current=false;setPhase('error');setMessage('Android belum memulai unduhan setelah 60 detik. Periksa koneksi internet dan Download Manager, lalu coba lagi.')}
+          else setMessage('Menyiapkan unduhan...')
+        }
       }catch(error){if(live){started.current=false;setPhase('error');setMessage(error?.message||'Gagal memeriksa unduhan.')}}
     }
     const timer=window.setInterval(poll,650);poll()
