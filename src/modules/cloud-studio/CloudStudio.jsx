@@ -112,7 +112,7 @@ function StudioTerminal({ token, serverId, repoFullName, branch }) {
     observer.observe(host.current)
     connect()
     return () => { disposed = true; observer.disconnect(); try { socket?.close() } catch {}; term.dispose() }
-  }, [token, serverId])
+  }, [token, serverId, repoFullName, branch])
   return <div className="studio-terminal-panel"><div className="studio-terminal-status"><span className={status === 'Terhubung' ? 'is-connected' : ''}/>{status}</div>{error && <div className="studio-terminal-error">{error}</div>}<div className="studio-terminal-host" ref={host}/></div>
 }
 
