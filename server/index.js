@@ -226,9 +226,14 @@ async function githubAppRequest(apiPath, options = {}) {
 }
 
 async function getGitHubInstallationRepositories() {
-  const data = await githubAppRequest('/installation/repositories?per_page=100')
-  const allowed = String(process.env.GITHUB_APP_ALLOWED_REPOSITORY || 'zeroodevelopercode/LuaGen').toLowerCase()
-  return (data.repositories || []).filter(item => item.full_name?.toLowerCase() === allowed).map(item => ({
+  const repositories = []
+  for (let page = 1; page <= 10; page++) {
+    const data = await githubAppRequest('/installation/repositories?per_page=100&page=' + page)
+    const batch = data.repositories || []
+    repositories.push(...batch)
+    if (batch.length < 100) break
+  }
+  return repositories.map(item => ({
     id: item.id, name: item.name, full_name: item.full_name, private: item.private,
     default_branch: item.default_branch, html_url: item.html_url, description: item.description
   }))
