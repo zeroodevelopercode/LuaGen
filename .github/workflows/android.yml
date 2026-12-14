@@ -154,7 +154,13 @@ jobs:
                   Cursor cursor = manager.query(new DownloadManager.Query().setFilterById(id));
                   if (cursor == null) { call.reject("Status unduhan tidak tersedia."); return; }
                   try {
-                      if (!cursor.moveToFirst()) { call.reject("Unduhan tidak ditemukan."); return; }
+                      if (!cursor.moveToFirst()) {
+                          JSObject pending = new JSObject();
+                          pending.put("progress", 0);
+                          pending.put("status", "pending");
+                          call.resolve(pending);
+                          return;
+                      }
                       int status = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
                       long downloaded = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
                       long total = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES));

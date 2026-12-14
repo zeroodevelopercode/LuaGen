@@ -384,6 +384,7 @@ function UpdateSheet({release,currentVersion,currentVersionCode,onClose}) {
           await NativeUpdater.installApk({downloadId})
           if(live){setPhase('awaiting');setMessage('Selesaikan konfirmasi pemasangan pada dialog Android.')}
         }else if(r.status==='failed'){started.current=false;setPhase('error');setMessage(r.reason||'Unduhan gagal.')}
+        else if(r.status==='pending'){setMessage('Menyiapkan unduhan...')}
       }catch(error){if(live){started.current=false;setPhase('error');setMessage(error?.message||'Gagal memeriksa unduhan.')}}
     }
     const timer=window.setInterval(poll,650);poll()
