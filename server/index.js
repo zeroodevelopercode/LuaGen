@@ -497,11 +497,7 @@ const server = http.createServer(async (req, res) => {
       const body = await readBody(req)
       const serverId = String(body.serverId || '')
       const sessionId = String(body.sessionId || '')
-      const repoFullName = String(body.repoFullName || '')
-      const branch = String(body.branch || '')
       if (!/^[0-9a-f-]{36}$/i.test(serverId) || !/^session-[a-zA-Z0-9-]{1,80}$/.test(sessionId)) return send(res, 400, { error: 'Identitas sesi terminal tidak valid.' })
-      if (!/^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(repoFullName) || !branch || branch.length > 255 || /[\x00-\x1f\x7f]/.test(branch)) return send(res, 400, { error: 'Repository atau branch terminal tidak valid.' })
-      const repository = await requireGitHubRepository(...repoFullName.split('/'))
       const record = store.servers.find(item => item.id === serverId && item.userId === user.id)
       if (!record) return send(res, 404, { error: 'Server tidak ditemukan.' })
       if (!record.hostKeyFingerprint) return send(res, 409, { error: 'Verifikasi host key VPS terlebih dahulu.' })
@@ -552,15 +548,19 @@ const server = http.createServer(async (req, res) => {
       const repoFullName = String(body.repoFullName || '')
       const branch = String(body.branch || '')
       if (!/^[0-9a-f-]{36}$/i.test(serverId) || !/^session-[a-zA-Z0-9-]{1,80}$/.test(sessionId)) return send(res, 400, { error: 'Identitas sesi terminal tidak valid.' })
-      if (!/^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(repoFullName) || !branch || branch.length > 255 || /[\x00-\x1f\x7f]/.test(branch)) return send(res, 400, { error: 'Repository atau branch terminal tidak valid.' })
-      const repository = await requireGitHubRepository(...repoFullName.split('/'))
+      const hasRepositoryContext = Boolean(repoFullName || branch)
+      let repository = null
+      if (hasRepositoryContext) {
+        if (!/^[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}$/.test(repoFullName) || !branch || branch.length > 255 || /[\x00-\x1f\x7f]/.test(branch)) return send(res, 400, { error: 'Repository atau branch Cloud Studio tidak valid.' })
+        repository = await requireGitHubRepository(...repoFullName.split('/'))
+      }
       const record = store.servers.find(item => item.id === serverId && item.userId === user.id)
       if (!record) return send(res, 404, { error: 'Server tidak ditemukan.' })
       if (!record.hostKeyFingerprint) return send(res, 409, { error: 'Verifikasi host key VPS terlebih dahulu.' })
       const activeCount = [...activeTerminalSockets.values()].filter(item => item.userId === user.id).length
       if (activeCount >= MAX_TERMINALS_PER_USER) return send(res, 429, { error: 'Batas sesi terminal aktif tercapai.' })
       const ticket = randomBytes(32).toString('base64url')
-      terminalTickets.set(tokenHash(ticket), { userId: user.id, serverId, sessionId, repoFullName: repository.full_name, branch, expiresAt: Date.now() + TERMINAL_TICKET_TTL })
+      terminalTickets.set(tokenHash(ticket), { userId: user.id, serverId, sessionId, repoFullName: repository?.full_name || '', branch: repository ? branch : '', expiresAt: Date.now() + TERMINAL_TICKET_TTL })
       return send(res, 200, { ticket, expiresIn: TERMINAL_TICKET_TTL })
     }
 
