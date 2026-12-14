@@ -595,11 +595,11 @@ export default function App() {
     let live = true
     const checkLatestRelease = async () => {
       try {
-        const response = await fetch('https://api.github.com/repos/zeroodevelopercode/LuaGen/releases/tags/vpsx-latest?check=' + Date.now(), {
-          headers: { Accept: 'application/vnd.github+json', 'Cache-Control': 'no-cache' },
+        const response = await fetch(API_URL + '/api/releases/latest?check=' + Date.now(), {
+          headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' },
           cache: 'no-store'
         })
-        if (!response.ok) throw new Error('Informasi rilis belum tersedia.')
+        if (!response.ok) throw new Error('Informasi rilis belum tersedia (' + response.status + ').')
         const latest = await response.json()
         if (live) { setRelease(latest); setReleaseError('') }
       } catch (error) {
