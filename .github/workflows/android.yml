@@ -247,7 +247,7 @@ jobs:
               manifest.write_text(xml)
           xml_dir = Path("android/app/src/main/res/xml")
           xml_dir.mkdir(parents=True, exist_ok=True)
-          (xml_dir / "vpsx_file_paths.xml").write_text('<?xml version="1.0" encoding="utf-8"?>\\n<paths xmlns:android="http://schemas.android.com/apk/res/android"><external-files-path name="external_files" path="."/></paths>\\n')
+          (xml_dir / "vpsx_file_paths.xml").write_text('<?xml version="1.0" encoding="utf-8"?>\n<paths xmlns:android="http://schemas.android.com/apk/res/android"><external-files-path name="external_files" path="."/></paths>\n')
           activity = Path("android/app/src/main/java/dev/vpsplacer/app/MainActivity.java")
           java = activity.read_text()
           if "registerPlugin(AppUpdaterPlugin.class)" not in java:
