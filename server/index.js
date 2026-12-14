@@ -776,7 +776,7 @@ websocketServer.on('connection', (ws, req, grant) => {
           return
         }
         attach(shell, false)
-        if (workspacePath) shell.write('cd ' + workspaceQuoted + '\\n')
+        if (workspacePath) shell.write('cd ' + workspaceQuoted + '\n')
       })
     }
     const openTerminal = workspacePath => {
