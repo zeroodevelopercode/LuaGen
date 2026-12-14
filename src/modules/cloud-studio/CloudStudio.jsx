@@ -263,10 +263,10 @@ export default function CloudStudio({ token, terminalServerId, sidebarOpen, back
     touchStart.current = null
   }
 
-  return <section className="cloud-studio" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}>
+  return <section className={stage === 'repos' ? "cloud-studio is-repo-list" : "cloud-studio"} onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd}>
     {stage === 'repos' && <div className="studio-repo-page">
       <div className="studio-pull-indicator" style={{ height: pullDistance, opacity: pullDistance > 4 || refreshing ? 1 : 0 }}>
-        <RefreshCw size={19} style={{ transform: 'rotate(' + (pullDistance * 5) + 'deg)' }} className={refreshing ? 'spin' : ''}/>
+        <RefreshCw size={19} style={{ transform: 'rotate(' + (-pullDistance * 5) + 'deg)' }} className={refreshing ? 'studio-refresh-spin' : ''}/>
       </div>
       <div className="studio-repo-list">
         {repos.map(item => <button className="studio-repo-row" key={item.id} onClick={() => openRepo(item)} disabled={busy}>
@@ -292,7 +292,7 @@ export default function CloudStudio({ token, terminalServerId, sidebarOpen, back
       </div>}
     </div>}
 
-    {stage !== 'repos' && repo && sidebarOpen && <div className="studio-sidebar-backdrop" onClick={() => onSidebarOpenChange(false)}>
+    {stage !== 'repos' && repo && <div className={sidebarOpen ? "studio-sidebar-backdrop is-open" : "studio-sidebar-backdrop"} aria-hidden={!sidebarOpen} onClick={() => onSidebarOpenChange(false)}>
       <aside className="studio-file-sidebar" onClick={event => event.stopPropagation()}>
         <div className="studio-sidebar-heading"><div><strong>{repo.name}</strong><small>Explorer</small></div></div>
         <div className="studio-sidebar-search"><Search size={15}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Cari file..."/></div>
