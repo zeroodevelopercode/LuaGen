@@ -815,7 +815,7 @@ websocketServer.on('connection', (ws, req, grant) => {
           output.end(archive)
         })
       })
-      const command = 'mkdir -p ' + shellQuote(workspacePath) + ' && if [ ! -f ' + shellQuote(workspacePath + '/.vpsx-ready') + ' ]; then tar -xzf ' + shellQuote(archivePath) + ' --strip-components=1 -C ' + shellQuote(workspacePath) + ' && touch ' + shellQuote(workspacePath + '/.vpsx-ready'); fi; result=$?; rm -f ' + shellQuote(archivePath) + '; exit $result'
+      const command = 'mkdir -p ' + shellQuote(workspacePath) + ' && if [ ! -f ' + shellQuote(workspacePath + '/.vpsx-ready') + ' ]; then tar -xzf ' + shellQuote(archivePath) + ' --strip-components=1 -C ' + shellQuote(workspacePath) + ' && touch ' + shellQuote(workspacePath + '/.vpsx-ready') + '; fi; result=$?; rm -f ' + shellQuote(archivePath) + '; exit $result'
       await new Promise((resolve, reject) => {
         let output = ''
         client.exec(command, { timeout: 120000 }, (error, remoteStream) => {
