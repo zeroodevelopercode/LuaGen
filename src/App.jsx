@@ -791,7 +791,7 @@ export default function App() {
         {active === 'help' && <ToolPlaceholder icon={CircleHelp} title="Quick start" text="Your VPS management workspace." detail="Tambahkan VPS melalui tombol +. Verifikasi fingerprint host sebelum memakai koneksi SSH."/>}
       </div>
     </main>
-    {active !== 'monitoring' && active !== 'terminal' && active !== 'cloudStudio' && <nav className="bottom-bubble-nav" aria-label="Navigasi utama">
+    {active !== 'monitoring' && active !== 'terminal' && !(active === 'cloudStudio' && cloudStudioWorkspace) && <nav className="bottom-bubble-nav" aria-label="Navigasi utama">
       <button aria-label="VPS" title="VPS" className={active === 'servers' ? 'bubble-nav-item active' : 'bubble-nav-item'} onClick={() => navigateTo('servers')}><Server size={21} strokeWidth={2.1}/></button>
       <button aria-label="Tambah server" title="Tambah server" className={active === 'add' ? 'bubble-nav-item bubble-add-item active' : 'bubble-nav-item bubble-add-item'} onClick={() => navigateTo('add')}><Plus size={23} strokeWidth={2.1}/></button>
       <button aria-label="Info VPS" title="Info VPS" className={active === 'overview' ? 'bubble-nav-item active' : 'bubble-nav-item'} onClick={() => navigateTo('overview')}><Activity size={21} strokeWidth={2.1}/></button>
