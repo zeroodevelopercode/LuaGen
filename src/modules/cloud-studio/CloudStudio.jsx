@@ -148,6 +148,7 @@ export default function CloudStudio({ token, terminalServerId, sidebarOpen, back
   const [pullDistance, setPullDistance] = useState(0)
   const [openFiles, setOpenFiles] = useState([])
   const [terminalOpen, setTerminalOpen] = useState(false)
+  const [branchMenuOpen, setBranchMenuOpen] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const touchStart = useRef(null)
   const pullActive = useRef(false)
@@ -155,6 +156,13 @@ export default function CloudStudio({ token, terminalServerId, sidebarOpen, back
   const filteredTree = useMemo(() => tree.filter(item => item.path.toLowerCase().includes(query.toLowerCase())), [tree, query])
   const folderTree = useMemo(() => makeTree(tree), [tree])
   const dirty = Boolean(file && draft !== file.content)
+
+  useEffect(() => {
+    if (!file || !repo || !dirty) return
+    const key = 'vpsx_studio_draft:' + repo.full_name + ':' + branch + ':' + file.path
+    const timer = setTimeout(() => localStorage.setItem(key, draft), 250)
+    return () => clearTimeout(timer)
+  }, [draft, dirty, file?.path, repo?.full_name, branch])
 
   const loadRepos = useCallback(async () => {
     if (!token) return
@@ -292,32 +300,29 @@ export default function CloudStudio({ token, terminalServerId, sidebarOpen, back
     </div>}
 
     {stage !== 'repos' && repo && <div className="studio-workspace">
-      <div className="studio-workspace-toolbar">
-        <div className="studio-branch"><GitBranch size={16}/><select value={branch} onChange={e => {setBranch(e.target.value);loadTree(repo,e.target.value)}}>{branches.map(item => <option key={item.name} value={item.name}>{item.name}</option>)}</select></div>
-        <a href={repo.html_url} target="_blank" rel="noreferrer" aria-label="Open GitHub"><ExternalLink size={17}/></a>
-      </div>
+      <div className="studio-workspace-toolbar"><span className="studio-workspace-name">{repo.name}</span><a href={repo.html_url} target="_blank" rel="noreferrer" aria-label="Open GitHub"><ExternalLink size={17}/></a></div>
       {stage === 'workspace' && <div className="studio-workspace-empty">
         {busy ? <LoaderCircle className="spin" size={22}/> : <Folder size={25}/>}
         <strong>{busy ? 'Memuat repository...' : repo.full_name}</strong>
         <span>Buka menu folder di header untuk menelusuri file dan folder repository.</span>
       </div>}
-      {stage === 'editor' && file && <div className="studio-editor">
-        <div className="studio-editor-file"><span>{file.path}</span>{dirty && <i/>}</div>
-        {terminalOpen ? <StudioTerminal token={token} serverId={terminalServerId}/> : <CodeEditor value={draft} onChange={setDraft}/>}
-        <div className="studio-bottom-dock"><div className="studio-open-tabs">{openFiles.map(item => <button key={item.path} className={file.path === item.path ? 'active' : ''} onClick={() => openFile(item)}><FileCode2 size={13}/><span>{item.name}</span>{file.path === item.path && <CircleDot size={9}/>}</button>)}</div><div className="studio-bottom-actions"><button className={terminalOpen ? 'active' : ''} onClick={() => setTerminalOpen(value => !value)} aria-label="Buka terminal"><TerminalIcon size={17}/></button><button className="studio-branch-pill" onClick={() => onSidebarOpenChange(true)}><GitBranch size={14}/>{branch}</button></div></div>
+      {stage === 'editor' && (file || terminalOpen) && <div className="studio-editor">
+        <div className="studio-editor-file"><span>{file?.path || 'Terminal'}</span>{dirty && <i/>}</div>
+        {terminalOpen ? <StudioTerminal token={token} serverId={terminalServerId}/> : file ? <CodeEditor value={draft} onChange={setDraft}/> : null}
+        <div className="studio-bottom-dock"><div className="studio-open-tabs">{openFiles.map(item => <button key={item.path} className={file?.path === item.path ? 'active' : ''} onClick={() => openFile({ path: item.path, name: item.name })}><FileCode2 size={13}/><span>{item.name}</span>{file?.path === item.path && <CircleDot size={9}/>}</button>)}</div></div>
       </div>}
     </div>}
 
     {stage !== 'repos' && repo && sidebarOpen && <div className="studio-sidebar-backdrop" onClick={() => onSidebarOpenChange(false)}>
       <aside className="studio-file-sidebar" onClick={event => event.stopPropagation()}>
-        <div className="studio-sidebar-heading"><div><strong>{repo.name}</strong><small>{branch}</small></div><button aria-label="Tutup daftar file" onClick={() => onSidebarOpenChange(false)}>×</button></div>
+        <div className="studio-sidebar-heading"><div><strong>{repo.name}</strong><small>Explorer</small></div></div>
         <div className="studio-sidebar-search"><Search size={15}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Cari file..."/></div>
         <div className="studio-tree-list">
           {query ? filteredTree.map(item => <button className={'studio-tree-row studio-tree-file' + (file?.path === item.path ? ' selected' : '')} key={item.path} onClick={() => openFile(item)}><FileCode2 size={15}/><span>{item.path}</span></button>)
             : folderTree.length ? <TreeItems items={folderTree} expanded={expanded} onToggle={toggleFolder} onOpenFile={openFile} selectedPath={file?.path}/>
             : <div className="studio-empty"><Folder size={22}/><span>{busy ? 'Memuat file...' : 'Repository ini kosong.'}</span></div>}
         </div>
-        <div className="studio-sidebar-branch"><GitBranch size={15}/><select value={branch} onChange={e => {setBranch(e.target.value);setOpenFiles([]);loadTree(repo,e.target.value)}}>{branches.map(item => <option key={item.name} value={item.name}>{item.name}</option>)}</select><button aria-label="Buka terminal" onClick={() => {setStage('editor');setTerminalOpen(true);onSidebarOpenChange(false)}}><TerminalIcon size={17}/></button></div>
+        <div className="studio-sidebar-branch"><button className="studio-branch-select" onClick={() => setBranchMenuOpen(value => !value)}><GitBranch size={15}/><span>{branch}</span><ChevronRight size={13}/></button><button className="studio-terminal-round" aria-label="Buka terminal" onClick={() => {setStage('editor');setTerminalOpen(true);onSidebarOpenChange(false)}}><TerminalIcon size={17}/></button></div>{branchMenuOpen && <div className="studio-branch-menu">{branches.map(item => <button key={item.name} className={item.name === branch ? 'active' : ''} onClick={() => {setBranchMenuOpen(false);setBranch(item.name);setOpenFiles([]);setFile(null);setStage('workspace');loadTree(repo,item.name)}}>{item.name}</button>)}</div>}
       </aside>
     </div>}
     {error && stage !== 'repos' && <div className="studio-message error">{error}</div>}
