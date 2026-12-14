@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Github, Folder, FolderOpen, FileCode2, Search, Save, GitBranch, ChevronRight, LoaderCircle, ExternalLink, RefreshCw } from 'lucide-react'
+import { Github, Folder, FolderOpen, FileCode2, Search, Save, GitBranch, ChevronRight, LoaderCircle, ExternalLink, RefreshCw, Terminal as TerminalIcon, CircleDot } from 'lucide-react'
+import { Terminal as XTerminal } from '@xterm/xterm'
+import { FitAddon } from '@xterm/addon-fit'
 
 const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
 
@@ -41,6 +43,79 @@ function makeTree(files) {
   return root
 }
 
+
+function escapeCode(value) {
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}
+
+function highlightCode(source) {
+  const escaped = escapeCode(source)
+  return escaped.replace(/(\/\/[^\n]*|#[^\n]*|\/\*[\s\S]*?\*\/)|(&quot;.*?&quot;|".*?"|'.*?')|(\b(?:const|let|var|function|return|if|else|for|while|class|new|import|from|export|default|async|await|try|catch|throw|this|true|false|null|undefined)\b)|(\b\d+(?:\.\d+)?\b)/g, (match, comment, string, keyword, number) => {
+    const cls = comment ? 'tok-comment' : string ? 'tok-string' : keyword ? 'tok-keyword' : 'tok-number'
+    return '<span class="' + cls + '">' + match + '</span>'
+  })
+}
+
+function CodeEditor({ value, onChange }) {
+  const textarea = useRef(null)
+  const code = useMemo(() => highlightCode(value), [value])
+  const lines = Math.max(1, value.split('\n').length)
+  const syncScroll = () => {
+    const node = textarea.current
+    if (!node) return
+    const layer = node.parentElement?.querySelector('.studio-code-highlight')
+    const gutter = node.parentElement?.querySelector('.studio-line-numbers')
+    if (layer) { layer.scrollTop = node.scrollTop; layer.scrollLeft = node.scrollLeft }
+    if (gutter) gutter.scrollTop = node.scrollTop
+  }
+  return <div className="studio-code-wrap">
+    <div className="studio-line-numbers" aria-hidden="true">{Array.from({ length: lines }, (_, i) => <span key={i}>{i + 1}</span>)}</div>
+    <div className="studio-code-layer">
+      <pre className="studio-code-highlight" aria-hidden="true"><code dangerouslySetInnerHTML={{ __html: code + (value.endsWith('\n') ? ' ' : '') }}/></pre>
+      <textarea ref={textarea} value={value} onChange={e => onChange(e.target.value)} onScroll={syncScroll} spellCheck="false" autoCapitalize="off" autoCorrect="off" aria-label="Code editor"/>
+    </div>
+  </div>
+}
+
+function StudioTerminal({ token, serverId }) {
+  const host = useRef(null)
+  const [status, setStatus] = useState('Menunggu koneksi')
+  const [error, setError] = useState('')
+  useEffect(() => {
+    if (!host.current) return
+    if (!serverId) { setStatus('Pilih VPS yang sudah terverifikasi untuk memakai terminal pribadi.'); return }
+    let socket
+    let disposed = false
+    const term = new XTerminal({ cursorBlink: true, fontSize: 12, fontFamily: 'ui-monospace, SFMono-Regular, Consolas, monospace', theme: { background: '#090d12', foreground: '#d8e1ed', cursor: '#e5edf8', selectionBackground: '#334155' }, convertEol: true })
+    const fit = new FitAddon()
+    term.loadAddon(fit)
+    term.open(host.current)
+    const resize = () => { try { fit.fit(); if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows })) } catch {} }
+    const connect = async () => {
+      try {
+        const response = await fetch(API_URL + '/api/terminal/ticket', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ serverId, sessionId: 'session-cloud-studio' }) })
+        const data = await response.json()
+        if (!response.ok) throw new Error(data.error || 'Gagal membuka terminal.')
+        if (disposed) return
+        socket = new WebSocket(API_URL.replace(/^http/, 'ws') + '/api/terminal?ticket=' + encodeURIComponent(data.ticket))
+        socket.onopen = () => { setStatus('Terhubung'); setError(''); resize(); term.focus() }
+        socket.onmessage = event => {
+          try { const message = JSON.parse(event.data); if (message.type === 'output') term.write(Uint8Array.from(atob(message.data), c => c.charCodeAt(0))); else if (message.type === 'error') { setError(message.message); setStatus('Koneksi gagal') } } catch {}
+        }
+        socket.onclose = () => { if (!disposed) setStatus('Terminal terputus') }
+        socket.onerror = () => { if (!disposed) setError('Koneksi terminal gagal.') }
+        term.onData(data => { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'input', data })) })
+        term.onResize(size => { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'resize', cols: size.cols, rows: size.rows })) })
+      } catch (e) { setError(e.message); setStatus('Tidak terhubung') }
+    }
+    const observer = new ResizeObserver(resize)
+    observer.observe(host.current)
+    connect()
+    return () => { disposed = true; observer.disconnect(); try { socket?.close() } catch {}; term.dispose() }
+  }, [token, serverId])
+  return <div className="studio-terminal-panel"><div className="studio-terminal-status"><span className={status === 'Terhubung' ? 'is-connected' : ''}/>{status}</div>{error && <div className="studio-terminal-error">{error}</div>}<div className="studio-terminal-host" ref={host}/></div>
+}
+
 function TreeItems({ items, depth = 0, expanded, onToggle, onOpenFile, selectedPath }) {
   return items.map(item => item.type === 'tree'
     ? <div key={item.path}>
@@ -55,7 +130,7 @@ function TreeItems({ items, depth = 0, expanded, onToggle, onOpenFile, selectedP
       </button>)
 }
 
-export default function CloudStudio({ token, sidebarOpen, backSignal, onSidebarOpenChange, onWorkspaceChange, onBackToRepos }) {
+export default function CloudStudio({ token, terminalServerId, sidebarOpen, backSignal, onSidebarOpenChange, onWorkspaceChange, onBackToRepos }) {
   const [repos, setRepos] = useState([])
   const [repo, setRepo] = useState(null)
   const [branch, setBranch] = useState('')
@@ -71,6 +146,8 @@ export default function CloudStudio({ token, sidebarOpen, backSignal, onSidebarO
   const [commitMessage, setCommitMessage] = useState('Update from VpsX Cloud Studio')
   const [expanded, setExpanded] = useState(() => new Set())
   const [pullDistance, setPullDistance] = useState(0)
+  const [openFiles, setOpenFiles] = useState([])
+  const [terminalOpen, setTerminalOpen] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const touchStart = useRef(null)
   const pullActive = useRef(false)
@@ -153,6 +230,8 @@ export default function CloudStudio({ token, sidebarOpen, backSignal, onSidebarO
     try {
       const data = await request('/api/github/repos/' + encodeURIComponent(repo.full_name.split('/')[0]) + '/' + encodeURIComponent(repo.name) + '/file?path=' + encodeURIComponent(item.path) + '&branch=' + encodeURIComponent(branch), token)
       setFile({ path: item.path, sha: data.sha, content: data.content })
+      setOpenFiles(current => current.some(entry => entry.path === item.path) ? current : [...current, { path: item.path, name: item.name }])
+      setTerminalOpen(false)
       const saved = localStorage.getItem('vpsx_studio_draft:' + repo.full_name + ':' + branch + ':' + item.path)
       setDraft(saved !== null ? saved : data.content)
       setStage('editor')
@@ -223,11 +302,9 @@ export default function CloudStudio({ token, sidebarOpen, backSignal, onSidebarO
         <span>Buka menu folder di header untuk menelusuri file dan folder repository.</span>
       </div>}
       {stage === 'editor' && file && <div className="studio-editor">
-        <div className="studio-editor-file"><button onClick={() => {setStage('workspace');onSidebarOpenChange(false)}}><Folder size={16}/></button><span>{file.path}</span>{dirty && <i/>}</div>
-        <textarea spellCheck="false" autoCapitalize="off" autoCorrect="off" value={draft} onChange={e => setDraft(e.target.value)} aria-label="Code editor"/>
-        <label className="studio-commit-message">Commit message<input value={commitMessage} onChange={e => setCommitMessage(e.target.value)} maxLength={200}/></label>
-        <div className="studio-editor-actions"><button className="studio-secondary" onClick={saveDraft}><Save size={16}/> Save draft</button><button className="studio-primary" onClick={pushFile} disabled={busy || !dirty}>{busy ? <LoaderCircle className="spin" size={16}/> : <Github size={16}/>} Commit & push</button></div>
-        <p className="studio-hint">Perubahan akan di-commit ke branch yang dipilih.</p>
+        <div className="studio-editor-file"><span>{file.path}</span>{dirty && <i/>}</div>
+        {terminalOpen ? <StudioTerminal token={token} serverId={terminalServerId}/> : <CodeEditor value={draft} onChange={setDraft}/>}
+        <div className="studio-bottom-dock"><div className="studio-open-tabs">{openFiles.map(item => <button key={item.path} className={file.path === item.path ? 'active' : ''} onClick={() => openFile(item)}><FileCode2 size={13}/><span>{item.name}</span>{file.path === item.path && <CircleDot size={9}/>}</button>)}</div><div className="studio-bottom-actions"><button className={terminalOpen ? 'active' : ''} onClick={() => setTerminalOpen(value => !value)} aria-label="Buka terminal"><TerminalIcon size={17}/></button><button className="studio-branch-pill" onClick={() => onSidebarOpenChange(true)}><GitBranch size={14}/>{branch}</button></div></div>
       </div>}
     </div>}
 
@@ -240,6 +317,7 @@ export default function CloudStudio({ token, sidebarOpen, backSignal, onSidebarO
             : folderTree.length ? <TreeItems items={folderTree} expanded={expanded} onToggle={toggleFolder} onOpenFile={openFile} selectedPath={file?.path}/>
             : <div className="studio-empty"><Folder size={22}/><span>{busy ? 'Memuat file...' : 'Repository ini kosong.'}</span></div>}
         </div>
+        <div className="studio-sidebar-branch"><GitBranch size={15}/><select value={branch} onChange={e => {setBranch(e.target.value);setOpenFiles([]);loadTree(repo,e.target.value)}}>{branches.map(item => <option key={item.name} value={item.name}>{item.name}</option>)}</select><button aria-label="Buka terminal" onClick={() => {setStage('editor');setTerminalOpen(true);onSidebarOpenChange(false)}}><TerminalIcon size={17}/></button></div>
       </aside>
     </div>}
     {error && stage !== 'repos' && <div className="studio-message error">{error}</div>}
