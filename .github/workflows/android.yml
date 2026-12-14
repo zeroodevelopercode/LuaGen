@@ -97,6 +97,21 @@ jobs:
               }
 
               @PluginMethod
+              public void getAppVersion(PluginCall call) {
+                  try {
+                      android.content.pm.PackageInfo info = getContext().getPackageManager()
+                          .getPackageInfo(getContext().getPackageName(), 0);
+                      long code = Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
+                      JSObject result = new JSObject();
+                      result.put("versionName", info.versionName == null ? "" : info.versionName);
+                      result.put("versionCode", code);
+                      call.resolve(result);
+                  } catch (Exception error) {
+                      call.reject("Tidak dapat membaca versi aplikasi Android.", error);
+                  }
+              }
+
+              @PluginMethod
               public void requestInstallPermission(PluginCall call) {
                   if (Build.VERSION.SDK_INT >= 26 && !getContext().getPackageManager().canRequestPackageInstalls()) {
                       Intent intent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
