@@ -501,7 +501,8 @@ const server = http.createServer(async (req, res) => {
       const record = store.servers.find(item => item.id === serverId && item.userId === user.id)
       if (!record) return send(res, 404, { error: 'Server tidak ditemukan.' })
       if (!record.hostKeyFingerprint) return send(res, 409, { error: 'Verifikasi host key VPS terlebih dahulu.' })
-      const tmuxSession = 'vpsx_' + createHash('sha256').update(user.id + ':' + serverId + ':' + sessionId).digest('hex').slice(0, 24)
+      const tmuxBase = 'vpsx_' + createHash('sha256').update(user.id + ':' + serverId + ':' + sessionId).digest('hex').slice(0, 24)
+      const tmuxSession = tmuxBase + (repoFullName && branch ? '_' + createHash('sha256').update(repoFullName + ':' + branch).digest('hex').slice(0, 10) : '')
       await new Promise((resolve, reject) => {
         const client = new Client()
         let output = ''
@@ -516,7 +517,7 @@ const server = http.createServer(async (req, res) => {
         const timer = setTimeout(() => finish(new Error('Timeout saat mematikan session di VPS.')), 20000)
         client.once('error', finish)
         client.once('ready', () => {
-          client.exec('tmux kill-session -t ' + tmuxSession, (error, stream) => {
+          client.exec('for session in $(tmux list-sessions -F "#{session_name}" 2>/dev/null | grep -E "^' + tmuxSession + '(_|$)"); do tmux kill-session -t "$session"; done; tmux kill-session -t ' + tmuxSession + ' 2>/dev/null || true', (error, stream) => {
             if (error) return finish(error)
             stream.on('data', chunk => { output += chunk.toString() })
             stream.stderr.on('data', chunk => { output += chunk.toString() })
