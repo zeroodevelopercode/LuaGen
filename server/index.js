@@ -501,7 +501,7 @@ const server = http.createServer(async (req, res) => {
       const record = store.servers.find(item => item.id === serverId && item.userId === user.id)
       if (!record) return send(res, 404, { error: 'Server tidak ditemukan.' })
       if (!record.hostKeyFingerprint) return send(res, 409, { error: 'Verifikasi host key VPS terlebih dahulu.' })
-      const tmuxSession = 'vpsx_' + createHash('sha256').update(user.id + ':' + serverId + ':' + sessionId).digest('hex').slice(0, 24)
+      const tmuxBase = 'vpsx_' + createHash('sha256').update(user.id + ':' + serverId + ':' + sessionId).digest('hex').slice(0, 24)
       await new Promise((resolve, reject) => {
         const client = new Client()
         let output = ''
@@ -516,7 +516,7 @@ const server = http.createServer(async (req, res) => {
         const timer = setTimeout(() => finish(new Error('Timeout saat mematikan session di VPS.')), 20000)
         client.once('error', finish)
         client.once('ready', () => {
-          client.exec('tmux kill-session -t ' + tmuxSession, (error, stream) => {
+          client.exec('for session in $(tmux list-sessions -F "#{session_name}" 2>/dev/null | grep -E "^' + tmuxBase + '(_|$)"); do tmux kill-session -t "$session"; done', (error, stream) => {
             if (error) return finish(error)
             stream.on('data', chunk => { output += chunk.toString() })
             stream.stderr.on('data', chunk => { output += chunk.toString() })
@@ -758,7 +758,8 @@ websocketServer.on('connection', (ws, req, grant) => {
     if (ws.readyState === 1) ws.close(1011, 'Koneksi SSH gagal')
   })
   client.on('ready', () => {
-    const tmuxSession = 'vpsx_' + createHash('sha256').update(grant.userId + ':' + grant.serverId + ':' + grant.sessionId).digest('hex').slice(0, 24)
+    const tmuxBase = 'vpsx_' + createHash('sha256').update(grant.userId + ':' + grant.serverId + ':' + grant.sessionId).digest('hex').slice(0, 24)
+    const tmuxSession = tmuxBase + (grant.repoFullName && grant.branch ? '_' + createHash('sha256').update(grant.repoFullName + ':' + grant.branch).digest('hex').slice(0, 10) : '')
     const attach = (shell, persistent) => {
       stream = shell
       shell.on('data', data => { if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'output', data: data.toString('base64') })) })
@@ -797,16 +798,11 @@ websocketServer.on('connection', (ws, req, grant) => {
     const prepareWorkspace = async () => {
       if (!grant.repoFullName || !grant.branch) return null
       const [owner, name] = grant.repoFullName.split('/')
+      if (!/^[A-Za-z0-9_.-]{1,100}$/.test(owner || '') || !/^[A-Za-z0-9_.-]{1,100}$/.test(name || '')) {
+        throw new Error('Identitas repository tidak valid.')
+      }
+      await requireGitHubRepository(owner, name)
       const token = await getGitHubInstallationToken()
-      const response = await fetch('https://api.github.com/repos/' + owner + '/' + name + '/tarball/' + encodeURIComponent(grant.branch), {
-        headers: { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + token, 'X-GitHub-Api-Version': '2022-11-28' },
-        signal: AbortSignal.timeout(90000)
-      })
-      if (!response.ok) throw new Error('GitHub gagal mengirim source repository (' + response.status + ').')
-      const archive = Buffer.from(await response.arrayBuffer())
-      if (!archive.length || archive.length > 40 * 1024 * 1024) throw new Error('Ukuran source repository kosong atau melebihi batas 40 MB.')
-      const revisionPart = response.url.split('/').find(part => /^[0-9a-f]{40}$/i.test(part))
-      const revision = revisionPart ? revisionPart.slice(0, 12) : createHash('sha256').update(archive).digest('hex').slice(0, 12)
       const home = await new Promise((resolve, reject) => {
         let output = ''
         client.exec('printf %s "$HOME"', (error, remoteStream) => {
@@ -815,25 +811,48 @@ websocketServer.on('connection', (ws, req, grant) => {
           remoteStream.once('close', code => code === 0 && output.startsWith('/') ? resolve(output.trim()) : reject(new Error('Tidak dapat membaca home directory VPS.')))
         })
       })
-      const workspacePath = home + '/vpsx-workspaces/' + owner + '-' + name + '-' + revision
-      const archivePath = home + '/.vpsx-source-' + randomBytes(8).toString('hex') + '.tar.gz'
-      await new Promise((resolve, reject) => {
+      const branchHash = createHash('sha256').update(grant.branch).digest('hex').slice(0, 10)
+      const workspacePath = home + '/vpsx-workspaces/' + owner + '-' + name + '-' + branchHash
+      const tokenPath = home + '/.vpsx-git-token'
+      const credentialsPath = home + '/.vpsx-git-credentials'
+      const askpassPath = home + '/.vpsx-git-askpass'
+      const repositoryUrl = 'https://github.com/' + owner + '/' + name + '.git'
+      const writeRemoteFile = (remotePath, contents, mode = 0o600) => new Promise((resolve, reject) => {
         client.sftp((error, sftp) => {
           if (error) return reject(error)
-          const output = sftp.createWriteStream(archivePath, { mode: 0o600 })
+          const output = sftp.createWriteStream(remotePath, { mode })
           output.once('error', reject)
           output.once('close', resolve)
-          output.end(archive)
+          output.end(contents)
         })
       })
-      const command = 'mkdir -p ' + shellQuote(workspacePath) + ' && if [ ! -f ' + shellQuote(workspacePath + '/.vpsx-ready') + ' ]; then tar -xzf ' + shellQuote(archivePath) + ' --strip-components=1 -C ' + shellQuote(workspacePath) + ' && touch ' + shellQuote(workspacePath + '/.vpsx-ready') + '; fi; result=$?; rm -f ' + shellQuote(archivePath) + '; exit $result'
+      await new Promise((resolve, reject) => {
+        client.exec('mkdir -p ' + shellQuote(home + '/vpsx-workspaces'), error => error ? reject(error) : resolve())
+      })
+      await writeRemoteFile(tokenPath, token + '\n')
+      await writeRemoteFile(credentialsPath, 'https://x-access-token:' + token + '@github.com\n')
+      await writeRemoteFile(askpassPath, '#!/bin/sh\ncase "$1" in\n  *Username*) printf "%s\\n" "x-access-token" ;;\n  *) cat ' + shellQuote(tokenPath) + ' ;;\nesac\n', 0o700)
+      const command = [
+        'set -e',
+        'if [ ! -d ' + shellQuote(workspacePath + '/.git') + ' ]; then',
+        '  if [ -e ' + shellQuote(workspacePath) + ' ]; then mv ' + shellQuote(workspacePath) + ' ' + shellQuote(workspacePath + '.legacy-' + randomBytes(4).toString('hex')) + '; fi',
+        '  GIT_ASKPASS=' + shellQuote(askpassPath) + ' GIT_TERMINAL_PROMPT=0 git clone --branch ' + shellQuote(grant.branch) + ' --single-branch ' + shellQuote(repositoryUrl) + ' ' + shellQuote(workspacePath),
+        'fi',
+        'git -C ' + shellQuote(workspacePath) + ' remote set-url origin ' + shellQuote(repositoryUrl),
+        'git -C ' + shellQuote(workspacePath) + ' config credential.helper ' + shellQuote('store --file=' + credentialsPath),
+        'git -C ' + shellQuote(workspacePath) + ' config credential.useHttpPath false',
+        'git -C ' + shellQuote(workspacePath) + ' fetch origin ' + shellQuote(grant.branch),
+        'if [ -z "$(git -C ' + shellQuote(workspacePath) + ' status --porcelain)" ]; then',
+        '  git -C ' + shellQuote(workspacePath) + ' pull --ff-only origin ' + shellQuote(grant.branch) + ' || true',
+        'fi'
+      ].join('\n')
       await new Promise((resolve, reject) => {
         let output = ''
-        client.exec(command, { timeout: 120000 }, (error, remoteStream) => {
+        client.exec(command, { timeout: 180000 }, (error, remoteStream) => {
           if (error) return reject(error)
           remoteStream.on('data', chunk => { output += chunk.toString() })
           remoteStream.stderr.on('data', chunk => { output += chunk.toString() })
-          remoteStream.once('close', code => code === 0 ? resolve() : reject(new Error('Gagal menyiapkan source repository: ' + output.trim().slice(-220))))
+          remoteStream.once('close', code => code === 0 ? resolve() : reject(new Error('Gagal menyiapkan Git workspace: ' + output.trim().slice(-220))))
         })
       })
       return workspacePath
