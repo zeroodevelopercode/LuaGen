@@ -874,12 +874,14 @@ websocketServer.on('connection', (ws, req, grant) => {
       await new Promise((resolve, reject) => client.exec(launchSync, error => error ? reject(error) : resolve()))
       syncTokenRefresh = setInterval(async () => {
         try {
+          githubInstallationTokenExpiresAt = 0
           const freshToken = await getGitHubInstallationToken()
-          await writeRemoteFile(credentialsPath, 'https://x-access-token:' + freshToken + '@github.com\\n')
+          await writeRemoteFile(credentialsPath, 'https://x-access-token:' + freshToken + '@github.com\n')
+          await writeRemoteFile(tokenPath, freshToken + '\n')
         } catch (error) {
           console.error('Cloud Studio Git credential refresh failed:', String(error.message || error).slice(0, 160))
         }
-      }, 30 * 60_000)
+      }, 45 * 60_000)
       syncTokenRefresh.unref?.()
       return workspacePath
     }
