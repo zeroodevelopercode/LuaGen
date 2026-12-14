@@ -148,3 +148,11 @@
 .studio-terminal-host .xterm-viewport{overflow-y:auto!important}
 @media(max-width:620px){.studio-editor{height:calc(100dvh - 180px);min-height:400px}.studio-code-highlight,.studio-code-layer textarea{font-size:11px}.studio-bottom-dock{padding-bottom:env(safe-area-inset-bottom,0px)}}
 @media(prefers-reduced-motion:no-preference){.studio-bottom-dock{animation:studioDockIn .2s cubic-bezier(.2,.8,.2,1) both}@keyframes studioDockIn{from{transform:translateY(7px);opacity:.7}to{transform:translateY(0);opacity:1}}}
+
+
+.studio-file-sidebar{top:calc(88px + env(safe-area-inset-top,0px));background:rgba(23,29,38,.82);border:1px solid rgba(205,220,242,.17);border-radius:25px;box-shadow:0 22px 60px #0009;backdrop-filter:blur(28px) saturate(145%);-webkit-backdrop-filter:blur(28px) saturate(145%);animation:studioSidebarIn .3s cubic-bezier(.18,.82,.22,1) both}
+.studio-sidebar-backdrop{animation:studioBackdropIn .22s ease both}
+.studio-sidebar-heading{padding-top:13px;min-height:64px}
+.studio-branch-menu{bottom:65px;animation:studioBranchIn .18s cubic-bezier(.2,.8,.2,1) both}
+@keyframes studioBranchIn{from{opacity:0;transform:translateY(7px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(max-width:620px){.studio-file-sidebar{top:calc(88px + env(safe-area-inset-top,0px));border-radius:25px}}
