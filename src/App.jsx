@@ -596,7 +596,7 @@ export default function App() {
     const checkLatestRelease = async () => {
       try {
         const response = await fetch(API_URL + '/api/releases/latest?check=' + Date.now(), {
-          headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' },
+          headers: { Accept: 'application/json' },
           cache: 'no-store'
         })
         if (!response.ok) throw new Error('Informasi rilis belum tersedia (' + response.status + ').')
