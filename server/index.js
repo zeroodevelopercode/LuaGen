@@ -767,6 +767,7 @@ websocketServer.on('connection', (ws, req, grant) => {
       if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'ready', username: record.username, persistent }))
     }
     const openRegularShell = workspacePath => {
+      const workspaceQuoted = workspacePath ? shellQuote(workspacePath) : ''
       client.shell({ term: 'xterm-256color', cols: 100, rows: 30 }, (error, shell) => {
         if (error) {
           if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'error', message: 'Tidak dapat membuka shell SSH: ' + String(error.message || 'unknown error').slice(0, 140) }))
@@ -779,6 +780,7 @@ websocketServer.on('connection', (ws, req, grant) => {
       })
     }
     const openTerminal = workspacePath => {
+      const workspaceQuoted = workspacePath ? shellQuote(workspacePath) : ''
       client.exec('command -v tmux', (checkError, checkStream) => {
       if (checkError) return openRegularShell(workspacePath)
       let tmuxPath = ''
