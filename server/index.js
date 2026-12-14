@@ -733,9 +733,17 @@ websocketServer.on('connection', (ws, req, grant) => {
   const client = new Client()
   let stream = null
   let closed = false
+  let heartbeatAlive = true
+  const heartbeat = setInterval(() => {
+    if (ws.readyState !== 1) return
+    if (!heartbeatAlive) { ws.terminate(); cleanup(); return }
+    heartbeatAlive = false
+    ws.ping()
+  }, 25000)
   const cleanup = () => {
     if (closed) return
     closed = true
+    clearInterval(heartbeat)
     activeTerminalSockets.delete(activeKey)
     try { stream?.close() } catch {}
     try { client.end() } catch {}
@@ -743,6 +751,7 @@ websocketServer.on('connection', (ws, req, grant) => {
   activeTerminalSockets.set(activeKey, { userId: grant.userId, ws, cleanup })
   ws.on('close', cleanup)
   ws.on('error', cleanup)
+  ws.on('pong', () => { heartbeatAlive = true })
   client.on('error', error => {
     if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'error', message: String(error.message || 'Koneksi SSH gagal').slice(0, 180) }))
     cleanup()
@@ -848,6 +857,7 @@ websocketServer.on('connection', (ws, req, grant) => {
     if (closed) return
     client.connect({
       host, port: record.port, username: record.username, password: decryptSecret(record.secret), readyTimeout: 20000,
+      keepaliveInterval: 15000, keepaliveCountMax: 3,
       hostVerifier: key => {
         const fingerprint = createHash('sha256').update(key).digest('base64')
         const expected = Buffer.from(record.hostKeyFingerprint || '')
