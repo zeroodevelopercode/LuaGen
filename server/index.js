@@ -844,7 +844,7 @@ websocketServer.on('connection', (ws, req, grant) => {
         'if [ -z "$(git -C ' + shellQuote(workspacePath) + ' status --porcelain)" ]; then',
         '  git -C ' + shellQuote(workspacePath) + ' pull --ff-only origin ' + shellQuote(grant.branch) + ' || true',
         'fi'
-      ].join(' && ')
+      ].join('\n')
       await new Promise((resolve, reject) => {
         let output = ''
         client.exec(command, { timeout: 180000 }, (error, remoteStream) => {
