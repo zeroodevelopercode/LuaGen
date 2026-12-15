@@ -834,3 +834,24 @@ button.update-sheet-download:disabled{opacity:.72;cursor:default}
  .terminal-keybar button:nth-child(n+5){font-size:8px}
  .terminal-selection-actions button{min-height:30px;padding:0 10px;font-size:10px}
 }
+
+
+/* Cloud Studio header: keep Back anchored at the far right, Power immediately to its left */
+.server-floating-header .terminal-header-actions{
+  display:flex!important;
+  flex-direction:row!important;
+  align-items:center!important;
+  justify-content:flex-end!important;
+  flex:0 0 auto!important;
+  margin-left:auto!important;
+  gap:2px!important;
+}
+.server-floating-header .terminal-header-actions .cloud-terminal-power{
+  order:1!important;
+  flex:0 0 36px!important;
+}
+.server-floating-header .terminal-header-actions .monitoring-back{
+  order:2!important;
+  flex:0 0 36px!important;
+  margin-left:0!important;
+}
