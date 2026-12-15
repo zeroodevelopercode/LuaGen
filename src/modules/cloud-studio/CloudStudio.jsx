@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Github, Folder, FolderOpen, FileCode2, Search, GitBranch, ChevronRight, LoaderCircle, RefreshCw, Terminal as TerminalIcon, CircleDot } from 'lucide-react'
+import { Github, Folder, FolderOpen, FileCode2, Search, GitBranch, ChevronRight, LoaderCircle, RefreshCw, Terminal as TerminalIcon, CircleDot, Copy } from 'lucide-react'
 import { Terminal as XTerminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 
@@ -77,11 +77,14 @@ function CodeEditor({ value, onChange }) {
   </div>
 }
 
-function StudioTerminal({ token, serverId, repoFullName, branch, sessionId, keySignal, ctrlArmed, shiftArmed }) {
+function StudioTerminal({ token, serverId, repoFullName, branch, sessionId, keySignal, ctrlArmed, shiftArmed, altArmed }) {
   const host = useRef(null)
+  const terminalRef = useRef(null)
   const socketRef = useRef(null)
   const ctrlModeRef = useRef(false)
   const shiftModeRef = useRef(false)
+  const altModeRef = useRef(false)
+  const [copyNotice, setCopyNotice] = useState('')
   const [status, setStatus] = useState('Menunggu koneksi')
   const [error, setError] = useState('')
   useEffect(() => {
@@ -95,6 +98,7 @@ function StudioTerminal({ token, serverId, repoFullName, branch, sessionId, keyS
     const fit = new FitAddon()
     term.loadAddon(fit)
     term.open(host.current)
+    terminalRef.current = term
     const resize = () => { try { fit.fit(); if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows })) } catch {} }
     const connect = async () => {
       try {
@@ -129,6 +133,7 @@ function StudioTerminal({ token, serverId, repoFullName, branch, sessionId, keyS
         term.onData(data => {
           if (ctrlModeRef.current && /^[a-z]$/i.test(data)) { data = String.fromCharCode(data.toUpperCase().charCodeAt(0) - 64); ctrlModeRef.current = false }
           else if (shiftModeRef.current && data.length === 1 && /[a-z]/i.test(data)) { data = data.toUpperCase(); shiftModeRef.current = false }
+          if (altModeRef.current) { data = '\\u001b' + data; altModeRef.current = false }
           if (socket?.readyState !== WebSocket.OPEN || !terminalReady) {
             pendingInput = (pendingInput + data).slice(-16384)
             return
@@ -141,15 +146,26 @@ function StudioTerminal({ token, serverId, repoFullName, branch, sessionId, keyS
     const observer = new ResizeObserver(resize)
     observer.observe(host.current)
     connect()
-    return () => { disposed = true; observer.disconnect(); socketRef.current = null; try { socket?.close() } catch {}; term.dispose() }
+    return () => { disposed = true; observer.disconnect(); socketRef.current = null; terminalRef.current = null; try { socket?.close() } catch {}; term.dispose() }
   }, [token, serverId, repoFullName, branch])
   useEffect(() => { ctrlModeRef.current = Boolean(ctrlArmed) }, [ctrlArmed])
   useEffect(() => { shiftModeRef.current = Boolean(shiftArmed) }, [shiftArmed])
+  useEffect(() => { altModeRef.current = Boolean(altArmed) }, [altArmed])
   useEffect(() => {
     if (!keySignal?.id || !socketRef.current || socketRef.current.readyState !== WebSocket.OPEN) return
     socketRef.current.send(JSON.stringify({ type: 'input', data: keySignal.data }))
   }, [keySignal])
-  return <div className="studio-terminal-panel"><div className="studio-terminal-status"><span className={status === 'Terhubung' ? 'is-connected' : ''}/>{status}</div>{error && <div className="studio-terminal-error">{error}</div>}<div className="studio-terminal-host" ref={host}/></div>
+  const copySelection = async () => {
+    const selected = terminalRef.current?.getSelection() || ''
+    if (!selected) { setCopyNotice('Pilih teks terminal dulu'); setTimeout(() => setCopyNotice(''), 1600); return }
+    try {
+      await navigator.clipboard.writeText(selected)
+      terminalRef.current?.clearSelection()
+      setCopyNotice('Tersalin')
+    } catch { setCopyNotice('Clipboard tidak tersedia') }
+    setTimeout(() => setCopyNotice(''), 1600)
+  }
+  return <div className="studio-terminal-panel"><div className="studio-terminal-status"><span className={status === 'Terhubung' ? 'is-connected' : ''}/>{status}</div>{error && <div className="studio-terminal-error">{error}</div>}<div className="studio-terminal-host" ref={host}/><button type="button" className="studio-terminal-copy" onPointerDown={event => event.preventDefault()} onClick={copySelection}><Copy size={14}/>{copyNotice || 'Copy'}</button></div>
 }
 
 function TreeItems({ items, depth = 0, expanded, onToggle, onOpenFile, selectedPath }) {
@@ -185,6 +201,7 @@ export default function CloudStudio({ token, terminalServerId, sidebarOpen, back
   const [terminalOpen, setTerminalOpen] = useState(false)
   const [ctrlArmed, setCtrlArmed] = useState(false)
   const [shiftArmed, setShiftArmed] = useState(false)
+  const [altArmed, setAltArmed] = useState(false)
   const [keySignal, setKeySignal] = useState(null)
   const sendTerminalKey = data => setKeySignal({ id: Date.now() + Math.random(), data })
   const terminalSessionId = 'session-cloud-' + ((repo?.full_name || '') + '-' + branch).replace(/[^a-zA-Z0-9-]/g, '-').slice(0, 60)
@@ -329,20 +346,21 @@ export default function CloudStudio({ token, terminalServerId, sidebarOpen, back
         <span>Buka menu folder di header untuk menelusuri file dan folder repository.</span>
       </div>}
       {stage === 'editor' && (file || terminalOpen) && <div className="studio-editor">
-        {terminalOpen ? <StudioTerminal token={token} serverId={terminalServerId} repoFullName={repo.full_name} branch={branch} sessionId={terminalSessionId} keySignal={keySignal} ctrlArmed={ctrlArmed} shiftArmed={shiftArmed}/> : file ? <CodeEditor value={draft} onChange={setDraft}/> : null}
+        {terminalOpen ? <StudioTerminal token={token} serverId={terminalServerId} repoFullName={repo.full_name} branch={branch} sessionId={terminalSessionId} keySignal={keySignal} ctrlArmed={ctrlArmed} shiftArmed={shiftArmed} altArmed={altArmed}/> : file ? <CodeEditor value={draft} onChange={setDraft}/> : null}
         <div className="studio-bottom-dock">
           {terminalOpen && <div className="studio-terminal-keybar">
-            <button className={shiftArmed ? 'armed' : ''} onClick={() => {setShiftArmed(v => !v);setCtrlArmed(false)}}>Shift</button>
-            <button className={ctrlArmed ? 'armed' : ''} onClick={() => {setCtrlArmed(v => !v);setShiftArmed(false)}}>Ctrl</button>
-            <button onClick={() => sendTerminalKey('\u001b')}>Esc</button>
-            <button onClick={() => sendTerminalKey('\t')}>Tab</button>
-            <button onClick={() => sendTerminalKey('\u001b[Z')}>⇧Tab</button>
-            <button onClick={() => sendTerminalKey('\u001b[A')}>↑</button>
-            <button onClick={() => sendTerminalKey('\u001b[B')}>↓</button>
-            <button onClick={() => sendTerminalKey('\u001b[D')}>←</button>
-            <button onClick={() => sendTerminalKey('\u001b[C')}>→</button>
-            <button onClick={() => sendTerminalKey('\u000f')}>^O</button>
-            <button onClick={() => sendTerminalKey('\u0018')}>^X</button>
+            <button className={ctrlArmed ? 'armed' : ''} onClick={() => {setCtrlArmed(v => !v);setShiftArmed(false);setAltArmed(false)}}>Ctrl</button>
+            <button className={altArmed ? 'armed' : ''} onClick={() => {setAltArmed(v => !v);setCtrlArmed(false);setShiftArmed(false)}}>Alt</button>
+            <button onClick={() => sendTerminalKey('\\u001b')}>Esc</button>
+            <button onClick={() => sendTerminalKey('\\u001b[A')}>↑</button>
+            <button onClick={() => sendTerminalKey('\\u001b[B')}>↓</button>
+            <button onClick={() => sendTerminalKey('\\u001b[D')}>←</button>
+            <button onClick={() => sendTerminalKey('\\u001b[C')}>→</button>
+            <button onClick={() => sendTerminalKey('\\u001b[H')}>Home</button>
+            <button onClick={() => sendTerminalKey('\\u001b[F')}>End</button>
+            <button onClick={() => sendTerminalKey('\\t')}>Tab</button>
+            <button className={shiftArmed ? 'armed' : ''} onClick={() => {setShiftArmed(v => !v);setCtrlArmed(false);setAltArmed(false)}}>Shift</button>
+            <button onClick={() => sendTerminalKey('\\r')}>Enter</button>
           </div>}
           <div className="studio-open-tabs">
           {openFiles.map(item => <button key={item.path} className={!terminalOpen && file?.path === item.path ? 'active' : ''} onClick={() => openFile({ path: item.path, name: item.name })}><FileCode2 size={13}/><span>{item.name}</span>{!terminalOpen && file?.path === item.path && <CircleDot size={9}/>}</button>)}
