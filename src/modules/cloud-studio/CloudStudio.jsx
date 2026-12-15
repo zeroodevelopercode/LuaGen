@@ -185,12 +185,6 @@ export default function CloudStudio({ token, terminalServerId, sidebarOpen, back
   useEffect(() => { onTerminalStateChange?.(terminalOpen && stage === 'editor', terminalOpen && repo ? terminalSessionId : '') }, [terminalOpen, stage, terminalSessionId])
 
   useEffect(() => {
-    if (!powerOffSignal) return
-    setTerminalOpen(false)
-    setStage('workspace')
-  }, [powerOffSignal])
-
-  useEffect(() => {
     if (stage === 'repos') onWorkspaceChange(false, '')
     else if (repo) onWorkspaceChange(true, repo.name)
   }, [stage, repo?.name])

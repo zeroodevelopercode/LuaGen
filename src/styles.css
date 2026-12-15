@@ -855,3 +855,39 @@ button.update-sheet-download:disabled{opacity:.72;cursor:default}
   flex:0 0 36px!important;
   margin-left:0!important;
 }
+
+
+/* Cloud Studio header controls stay inside the original header bounds */
+.server-floating-header .cloud-studio-header-actions{
+  display:flex!important;
+  flex:0 0 auto!important;
+  flex-direction:row!important;
+  align-items:center!important;
+  justify-content:flex-end!important;
+  gap:0!important;
+  margin:0!important;
+  padding:0!important;
+}
+.server-floating-header .cloud-studio-header-actions .cloud-terminal-power{
+  order:1!important;
+  width:38px!important;
+  height:40px!important;
+  flex:0 0 38px!important;
+  margin:0!important;
+}
+.server-floating-header .cloud-studio-header-actions .monitoring-back{
+  order:2!important;
+  width:42px!important;
+  height:42px!important;
+  flex:0 0 42px!important;
+  margin:0!important;
+}
+.cloud-power-symbol{width:38px;height:38px;display:grid;place-items:center;border-radius:12px;background:#4a252b;color:#ff9ca5}
+.cloud-power-confirm{height:42px;display:flex;align-items:center;justify-content:center;gap:7px;padding:0 14px;border:0;border-radius:11px;background:#a83e49;color:#fff;font-size:11px;font-weight:750}
+.cloud-power-confirm:disabled{opacity:.55}
+.cloud-power-error{margin:12px 0 0;color:#ff9ca5;font-size:11px;line-height:1.5}
+.cloud-power-modal{animation:terminalInfoPop .24s cubic-bezier(.2,.8,.2,1) both}
+@media(max-width:620px){
+ .server-floating-header .cloud-studio-header-actions{gap:0!important}
+ .server-floating-header .cloud-studio-header-actions .monitoring-back{width:38px!important;flex-basis:38px!important}
+}
