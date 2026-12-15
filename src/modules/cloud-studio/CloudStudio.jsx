@@ -79,6 +79,9 @@ function CodeEditor({ value, onChange }) {
 
 function StudioTerminal({ token, serverId, repoFullName, branch, sessionId, keySignal, ctrlArmed, shiftArmed }) {
   const host = useRef(null)
+  const socketRef = useRef(null)
+  const ctrlModeRef = useRef(false)
+  const shiftModeRef = useRef(false)
   const [status, setStatus] = useState('Menunggu koneksi')
   const [error, setError] = useState('')
   useEffect(() => {
