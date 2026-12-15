@@ -859,6 +859,8 @@ button.update-sheet-download:disabled{opacity:.72;cursor:default}
 
 /* Cloud Studio header controls stay inside the original header bounds */
 .server-floating-header .cloud-studio-header-actions{
+  position:relative!important;
+  z-index:10!important;
   display:flex!important;
   flex:0 0 auto!important;
   flex-direction:row!important;
@@ -870,10 +872,16 @@ button.update-sheet-download:disabled{opacity:.72;cursor:default}
 }
 .server-floating-header .cloud-studio-header-actions .cloud-terminal-power{
   order:1!important;
-  width:38px!important;
-  height:40px!important;
-  flex:0 0 38px!important;
+  width:44px!important;
+  min-width:44px!important;
+  height:44px!important;
+  flex:0 0 44px!important;
   margin:0!important;
+  position:relative!important;
+  z-index:12!important;
+  border-radius:50%!important;
+  pointer-events:auto!important;
+  touch-action:manipulation!important;
 }
 .server-floating-header .cloud-studio-header-actions .monitoring-back{
   order:2!important;

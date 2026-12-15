@@ -502,6 +502,10 @@ const server = http.createServer(async (req, res) => {
       if (!record) return send(res, 404, { error: 'Server tidak ditemukan.' })
       if (!record.hostKeyFingerprint) return send(res, 409, { error: 'Verifikasi host key VPS terlebih dahulu.' })
       const tmuxBase = 'vpsx_' + createHash('sha256').update(user.id + ':' + serverId + ':' + sessionId).digest('hex').slice(0, 24)
+      const active = activeTerminalSockets.get(user.id + ':' + sessionId)
+      if (active?.interrupt?.()) {
+        return send(res, 200, { ok: true, poweredOff: true, terminalKeptOpen: true })
+      }
       await new Promise((resolve, reject) => {
         const client = new Client()
         let output = ''
@@ -513,16 +517,17 @@ const server = http.createServer(async (req, res) => {
           client.end()
           error ? reject(error) : resolve()
         }
-        const timer = setTimeout(() => finish(new Error('Timeout saat mematikan session di VPS.')), 20000)
+        const timer = setTimeout(() => finish(new Error('Timeout saat menghentikan proses terminal.')), 20000)
         client.once('error', finish)
         client.once('ready', () => {
-          client.exec('for session in $(tmux list-sessions -F "#{session_name}" 2>/dev/null | grep -E "^' + tmuxBase + '(_|$)"); do tmux kill-session -t "$session"; done', (error, stream) => {
+          const command = 'for session in $(tmux list-sessions -F "#{session_name}" 2>/dev/null | grep -E "^' + tmuxBase + '(_|$)"); do tmux send-keys -t "$session" C-c; done'
+          client.exec(command, (error, stream) => {
             if (error) return finish(error)
             stream.on('data', chunk => { output += chunk.toString() })
             stream.stderr.on('data', chunk => { output += chunk.toString() })
             stream.once('close', code => {
               if (code === 0 || /no server running|no current session|tmux:.*(not found|command not found)/i.test(output)) return finish(null)
-              finish(new Error('Session tidak dapat dimatikan: ' + output.trim().slice(0, 140)))
+              finish(new Error('Proses tidak dapat dihentikan: ' + output.trim().slice(0, 140)))
             })
           })
         })
@@ -536,9 +541,7 @@ const server = http.createServer(async (req, res) => {
           }
         })).catch(finish)
       })
-      const active = activeTerminalSockets.get(user.id + ':' + sessionId)
-      if (active) { try { active.ws.close(1000, 'Session powered off') } catch {}; active.cleanup() }
-      return send(res, 200, { ok: true, poweredOff: true })
+      return send(res, 200, { ok: true, poweredOff: true, terminalKeptOpen: false })
     }
 
     if (req.method === 'POST' && url.pathname === '/api/terminal/ticket') {
@@ -757,7 +760,15 @@ websocketServer.on('connection', (ws, req, grant) => {
       try { client.end() } catch {}
     }
   }
-  activeTerminalSockets.set(activeKey, { userId: grant.userId, ws, cleanup })
+  activeTerminalSockets.set(activeKey, {
+    userId: grant.userId,
+    ws,
+    cleanup,
+    interrupt: () => {
+      if (closed || !stream || ws.readyState !== 1) return false
+      try { stream.write('\u0003'); return true } catch { return false }
+    }
+  })
   ws.on('close', cleanup)
   ws.on('error', cleanup)
   ws.on('pong', () => { heartbeatAlive = true })
@@ -851,10 +862,7 @@ websocketServer.on('connection', (ws, req, grant) => {
         'git -C ' + shellQuote(workspacePath) + ' remote set-url origin ' + shellQuote(repositoryUrl),
         'git -C ' + shellQuote(workspacePath) + ' config credential.helper ' + shellQuote('store --file=' + credentialsPath),
         'git -C ' + shellQuote(workspacePath) + ' config credential.useHttpPath false',
-        'git -C ' + shellQuote(workspacePath) + ' fetch origin ' + shellQuote(grant.branch),
-        'if [ -z "$(git -C ' + shellQuote(workspacePath) + ' status --porcelain)" ]; then',
-        '  git -C ' + shellQuote(workspacePath) + ' pull --ff-only origin ' + shellQuote(grant.branch) + ' || true',
-        'fi'
+        '# Fetch and fast-forward are handled by the background watcher after the shell opens.'
       ].join('\n')
       await new Promise((resolve, reject) => {
         let output = ''
