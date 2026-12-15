@@ -213,10 +213,11 @@ function StudioTerminal({ token, serverId, repoFullName, branch, sessionId, keyS
   const handlePosition = index => {
     const term = terminalRef.current
     const rect = host.current?.getBoundingClientRect()
-    if (!term || !rect) return {left:0,top:0}
+    const panel = host.current?.parentElement?.getBoundingClientRect()
+    if (!term || !rect || !panel) return {left:0,top:0}
     const row = Math.floor(index / term.cols) - term.buffer.active.viewportY
     const col = index % term.cols
-    return {left:Math.max(0,Math.min(rect.width - 12, col * rect.width / term.cols)),top:Math.max(0,Math.min(rect.height - 12, row * rect.height / term.rows))}
+    return {left:rect.left - panel.left + Math.max(0,Math.min(rect.width - 12, col * rect.width / term.cols)),top:rect.top - panel.top + Math.max(0,Math.min(rect.height - 12, row * rect.height / term.rows))}
   }
   return <div className="studio-terminal-panel"><div className="studio-terminal-status"><span className={status === 'Terhubung' ? 'is-connected' : ''}/>{status}</div>{error && <div className="studio-terminal-error">{error}</div>}<div className="studio-terminal-host" ref={host} onPointerDown={beginTouchSelect} onPointerMove={moveTouchSelect} onPointerUp={endTouchSelect} onPointerCancel={endTouchSelect}/>{selection && <><div className="studio-selection-handle start" style={handlePosition(selection.start)} onPointerDown={event => {event.preventDefault();event.stopPropagation();dragSide.current='start';event.currentTarget.setPointerCapture(event.pointerId)}} onPointerMove={event => moveSelectionHandle(event,'start')} onPointerUp={() => {dragSide.current=null}}/><div className="studio-selection-handle end" style={handlePosition(selection.end)} onPointerDown={event => {event.preventDefault();event.stopPropagation();dragSide.current='end';event.currentTarget.setPointerCapture(event.pointerId)}} onPointerMove={event => moveSelectionHandle(event,'end')} onPointerUp={() => {dragSide.current=null}}/><button type="button" className="studio-selection-copy" onPointerDown={event => event.preventDefault()} onClick={copySelection}><Copy size={14}/> Copy</button></>}<button type="button" className="studio-terminal-copy" onPointerDown={event => event.preventDefault()} onClick={copySelection}><Copy size={14}/>{copyNotice || 'Copy'}</button></div>
 }
