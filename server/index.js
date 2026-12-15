@@ -732,6 +732,7 @@ server.on('upgrade', (req, socket, head) => {
 })
 
 websocketServer.on('connection', (ws, req, grant) => {
+  ws._socket?.setNoDelay?.(true)
   const record = store.servers.find(item => item.id === grant.serverId && item.userId === grant.userId)
   if (!record || !record.hostKeyFingerprint) { ws.close(1008, 'Server tidak tersedia atau host key belum diverifikasi'); return }
   const activeKey = grant.userId + ':' + grant.sessionId
@@ -779,6 +780,7 @@ websocketServer.on('connection', (ws, req, grant) => {
     if (ws.readyState === 1) ws.close(1011, 'Koneksi SSH gagal')
   })
   client.on('ready', () => {
+    client._sock?.setNoDelay?.(true)
     sshReady = true
     const tmuxBase = 'vpsx_' + createHash('sha256').update(grant.userId + ':' + grant.serverId + ':' + grant.sessionId).digest('hex').slice(0, 24)
     const tmuxSession = tmuxBase + (grant.repoFullName && grant.branch ? '_' + createHash('sha256').update(grant.repoFullName + ':' + grant.branch).digest('hex').slice(0, 10) : '')
