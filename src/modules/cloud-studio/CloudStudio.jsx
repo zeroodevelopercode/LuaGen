@@ -88,8 +88,6 @@ function StudioTerminal({ token, serverId, repoFullName, branch, sessionId, keyS
     let disposed = false
     let terminalReady = false
     let pendingInput = ''
-    let ctrlMode = false
-    let shiftMode = false
     const term = new XTerminal({ cursorBlink: true, fontSize: 12, fontFamily: 'ui-monospace, SFMono-Regular, Consolas, monospace', theme: { background: '#090d12', foreground: '#d8e1ed', cursor: '#e5edf8', selectionBackground: '#334155' }, convertEol: true })
     const fit = new FitAddon()
     term.loadAddon(fit)
@@ -140,7 +138,7 @@ function StudioTerminal({ token, serverId, repoFullName, branch, sessionId, keyS
     const observer = new ResizeObserver(resize)
     observer.observe(host.current)
     connect()
-    return () => { disposed = true; observer.disconnect(); try { socket?.close() } catch {}; term.dispose() }
+    return () => { disposed = true; observer.disconnect(); socketRef.current = null; try { socket?.close() } catch {}; term.dispose() }
   }, [token, serverId, repoFullName, branch])
   useEffect(() => { ctrlModeRef.current = Boolean(ctrlArmed) }, [ctrlArmed])
   useEffect(() => { shiftModeRef.current = Boolean(shiftArmed) }, [shiftArmed])
