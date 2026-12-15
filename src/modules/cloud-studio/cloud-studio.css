@@ -318,3 +318,8 @@
   .cloud-studio-page{top:calc(92px + env(safe-area-inset-top,0px))!important}
   .cloud-studio-page .studio-editor{height:100%!important;min-height:0!important}
 }
+
+/* Cloud Studio terminal power control */
+.cloud-terminal-power{width:38px;height:38px;display:grid;place-items:center;border:1px solid rgba(255,120,120,.22);border-radius:50%;background:rgba(220,70,70,.12);color:#ff9292;transition:transform .18s ease,background .18s ease,opacity .18s ease}
+.cloud-terminal-power:active{transform:scale(.92);background:rgba(220,70,70,.22)}
+.cloud-terminal-power:disabled{opacity:.45;pointer-events:none}
