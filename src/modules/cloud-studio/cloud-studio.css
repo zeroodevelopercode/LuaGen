@@ -323,3 +323,12 @@
 .cloud-terminal-power{position:relative;z-index:8;width:44px;height:44px;min-width:44px;display:grid;place-items:center;flex:0 0 44px;border:1px solid rgba(255,120,120,.28);border-radius:50%;background:rgba(220,70,70,.14);color:#ff9292;touch-action:manipulation;-webkit-tap-highlight-color:transparent;cursor:pointer;pointer-events:auto;transition:transform .18s ease,background .18s ease,opacity .18s ease}
 .cloud-terminal-power:active{transform:scale(.92);background:rgba(220,70,70,.22)}
 .cloud-terminal-power:disabled{opacity:.45;pointer-events:none}
+
+
+/* Compact mobile terminal key row above opened-file tabs */
+.cloud-studio-page .studio-terminal-keybar{height:42px;min-height:42px;display:flex;align-items:center;gap:6px;padding:0 8px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;background:#111821;border-bottom:1px solid #ffffff12}
+.cloud-studio-page .studio-terminal-keybar::-webkit-scrollbar{display:none}
+.cloud-studio-page .studio-terminal-keybar button{height:30px;min-width:32px;flex:none;padding:0 9px;border:1px solid #ffffff18;border-radius:9px;background:#ffffff0a;color:#d4dfed;font:600 11px ui-monospace,SFMono-Regular,monospace;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.cloud-studio-page .studio-terminal-keybar button.armed{background:#294565;border-color:#6b9bd4;color:#fff}
+.cloud-studio-page .studio-bottom-dock:has(.studio-terminal-keybar){height:calc(90px + env(safe-area-inset-bottom,0px))!important;min-height:calc(90px + env(safe-area-inset-bottom,0px))!important}
+.cloud-studio-page .studio-bottom-dock:has(.studio-terminal-keybar) .studio-open-tabs,.cloud-studio-page .studio-bottom-dock:has(.studio-terminal-keybar) .studio-open-tabs button{height:48px!important;min-height:48px!important;max-height:48px!important}
