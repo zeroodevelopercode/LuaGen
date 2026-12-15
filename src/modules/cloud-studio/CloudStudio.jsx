@@ -86,6 +86,8 @@ function StudioTerminal({ token, serverId, repoFullName, branch, sessionId }) {
     if (!serverId) { setStatus('Pilih VPS yang sudah terverifikasi untuk memakai terminal pribadi.'); return }
     let socket
     let disposed = false
+    let terminalReady = false
+    let pendingInput = ''
     const term = new XTerminal({ cursorBlink: true, fontSize: 12, fontFamily: 'ui-monospace, SFMono-Regular, Consolas, monospace', theme: { background: '#090d12', foreground: '#d8e1ed', cursor: '#e5edf8', selectionBackground: '#334155' }, convertEol: true })
     const fit = new FitAddon()
     term.loadAddon(fit)
@@ -100,12 +102,34 @@ function StudioTerminal({ token, serverId, repoFullName, branch, sessionId }) {
         socket = new WebSocket(API_URL.replace(/^http/, 'ws') + '/api/terminal?ticket=' + encodeURIComponent(data.ticket))
         socket.onopen = () => { setStatus('Terhubung'); setError(''); resize(); term.focus() }
         socket.onmessage = event => {
-          try { const message = JSON.parse(event.data); if (message.type === 'output') term.write(Uint8Array.from(atob(message.data), c => c.charCodeAt(0))); else if (message.type === 'error') { setError(message.message); setStatus('Koneksi gagal') } } catch {}
+          try {
+            const message = JSON.parse(event.data)
+            if (message.type === 'ready') {
+              terminalReady = true
+              if (pendingInput) {
+                socket.send(JSON.stringify({ type: 'input', data: pendingInput }))
+                pendingInput = ''
+              }
+              setStatus('Terhubung')
+              term.focus()
+            } else if (message.type === 'output') {
+              term.write(Uint8Array.from(atob(message.data), c => c.charCodeAt(0)))
+            } else if (message.type === 'error') {
+              setError(message.message)
+              setStatus('Koneksi gagal')
+            }
+          } catch {}
         }
-        socket.onclose = () => { if (!disposed) setStatus('Terminal terputus') }
+        socket.onclose = () => { terminalReady = false; if (!disposed) setStatus('Terminal terputus') }
         socket.onerror = () => { if (!disposed) setError('Koneksi terminal gagal.') }
-        term.onData(data => { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'input', data })) })
-        term.onResize(size => { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'resize', cols: size.cols, rows: size.rows })) })
+        term.onData(data => {
+          if (socket?.readyState !== WebSocket.OPEN || !terminalReady) {
+            pendingInput = (pendingInput + data).slice(-16384)
+            return
+          }
+          socket.send(JSON.stringify({ type: 'input', data }))
+        })
+        term.onResize(size => { if (socket?.readyState === WebSocket.OPEN && terminalReady) socket.send(JSON.stringify({ type: 'resize', cols: size.cols, rows: size.rows })) })
       } catch (e) { setError(e.message); setStatus('Tidak terhubung') }
     }
     const observer = new ResizeObserver(resize)
