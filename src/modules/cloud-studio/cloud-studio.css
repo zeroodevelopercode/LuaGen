@@ -332,3 +332,113 @@
 .cloud-studio-page .studio-terminal-keybar button.armed{background:#294565;border-color:#6b9bd4;color:#fff}
 .cloud-studio-page .studio-bottom-dock:has(.studio-terminal-keybar){height:calc(90px + env(safe-area-inset-bottom,0px))!important;min-height:calc(90px + env(safe-area-inset-bottom,0px))!important}
 .cloud-studio-page .studio-bottom-dock:has(.studio-terminal-keybar) .studio-open-tabs,.cloud-studio-page .studio-bottom-dock:has(.studio-terminal-keybar) .studio-open-tabs button{height:48px!important;min-height:48px!important;max-height:48px!important}
+
+
+/* Cloud Studio mobile terminal: ConnectBot-style controls and visible final output */
+.cloud-studio-page .studio-editor{
+  padding-bottom:calc(90px + env(safe-area-inset-bottom,0px))!important;
+}
+.cloud-studio-page .studio-bottom-dock:has(.studio-terminal-keybar){
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:stretch!important;
+  justify-content:flex-end!important;
+  height:calc(90px + env(safe-area-inset-bottom,0px))!important;
+  min-height:calc(90px + env(safe-area-inset-bottom,0px))!important;
+  padding:0 0 env(safe-area-inset-bottom,0px)!important;
+  overflow:hidden!important;
+}
+.cloud-studio-page .studio-bottom-dock:has(.studio-terminal-keybar) .studio-terminal-keybar{
+  order:0!important;
+  flex:0 0 42px!important;
+  width:100%!important;
+  min-width:0!important;
+  height:42px!important;
+  min-height:42px!important;
+  display:flex!important;
+  flex-direction:row!important;
+  align-items:center!important;
+  justify-content:flex-start!important;
+  gap:5px!important;
+  padding:0 7px!important;
+  overflow-x:auto!important;
+  overflow-y:hidden!important;
+  white-space:nowrap!important;
+  background:#111821!important;
+  border-bottom:1px solid #ffffff12!important;
+  box-sizing:border-box!important;
+  scrollbar-width:none!important;
+  -webkit-overflow-scrolling:touch;
+}
+.cloud-studio-page .studio-bottom-dock:has(.studio-terminal-keybar) .studio-terminal-keybar button{
+  flex:0 0 auto!important;
+  min-width:38px!important;
+  height:31px!important;
+  padding:0 9px!important;
+  border:1px solid #ffffff1c!important;
+  border-radius:8px!important;
+  background:#ffffff0a!important;
+  color:#dce5f1!important;
+  font:650 11px ui-monospace,SFMono-Regular,monospace!important;
+  touch-action:manipulation!important;
+  -webkit-tap-highlight-color:transparent!important;
+}
+.cloud-studio-page .studio-bottom-dock:has(.studio-terminal-keybar) .studio-terminal-keybar button.armed{
+  background:#294565!important;
+  border-color:#6b9bd4!important;
+  color:#fff!important;
+}
+.cloud-studio-page .studio-bottom-dock:has(.studio-terminal-keybar) .studio-open-tabs{
+  order:1!important;
+  flex:0 0 48px!important;
+  width:100%!important;
+  height:48px!important;
+  min-height:48px!important;
+  max-height:48px!important;
+}
+.cloud-studio-page .studio-terminal-panel{
+  position:relative!important;
+  min-height:0!important;
+  overflow:hidden!important;
+}
+.cloud-studio-page .studio-terminal-host{
+  min-height:0!important;
+  flex:1 1 0!important;
+  overflow:hidden!important;
+  padding:0 0 2px!important;
+}
+.cloud-studio-page .studio-terminal-host .xterm,
+.cloud-studio-page .studio-terminal-host .xterm-screen{
+  height:100%!important;
+  user-select:text!important;
+  -webkit-user-select:text!important;
+}
+.cloud-studio-page .studio-terminal-host .xterm-viewport{
+  overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;
+}
+.cloud-studio-page .studio-terminal-copy{
+  position:absolute;
+  z-index:6;
+  top:30px;
+  right:8px;
+  min-height:30px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  padding:0 10px;
+  border:1px solid #465164;
+  border-radius:8px;
+  background:rgba(28,36,48,.94);
+  color:#e7edf6;
+  font:650 10px Manrope,sans-serif;
+  box-shadow:0 3px 12px #0005;
+  touch-action:manipulation;
+  -webkit-tap-highlight-color:transparent;
+}
+@media(max-width:620px){
+  .cloud-studio-page .studio-editor{padding-bottom:calc(90px + env(safe-area-inset-bottom,0px))!important}
+  .cloud-studio-page .studio-bottom-dock:has(.studio-terminal-keybar) .studio-terminal-keybar{gap:4px!important;padding:0 5px!important}
+  .cloud-studio-page .studio-bottom-dock:has(.studio-terminal-keybar) .studio-terminal-keybar button{min-width:35px!important;padding:0 8px!important}
+}
