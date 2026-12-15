@@ -501,11 +501,12 @@ const server = http.createServer(async (req, res) => {
       const record = store.servers.find(item => item.id === serverId && item.userId === user.id)
       if (!record) return send(res, 404, { error: 'Server tidak ditemukan.' })
       if (!record.hostKeyFingerprint) return send(res, 409, { error: 'Verifikasi host key VPS terlebih dahulu.' })
-      const tmuxBase = 'vpsx_' + createHash('sha256').update(user.id + ':' + serverId + ':' + sessionId).digest('hex').slice(0, 24)
       const active = activeTerminalSockets.get(user.id + ':' + sessionId)
-      if (active?.interrupt?.()) {
-        return send(res, 200, { ok: true, poweredOff: true, terminalKeptOpen: true })
-      }
+      const tmuxSession = active?.tmuxSession || ''
+      const tmuxBase = 'vpsx_' + createHash('sha256').update(user.id + ':' + serverId + ':' + sessionId).digest('hex').slice(0, 24)
+      const command = tmuxSession
+        ? 'tmux send-keys -t ' + shellQuote(tmuxSession) + ' C-c'
+        : 'for session in $(tmux list-sessions -F "#{session_name}" 2>/dev/null | grep -E "^' + tmuxBase + '(_|$)"); do tmux send-keys -t "$session" C-c; done'
       await new Promise((resolve, reject) => {
         const client = new Client()
         let output = ''
@@ -520,13 +521,15 @@ const server = http.createServer(async (req, res) => {
         const timer = setTimeout(() => finish(new Error('Timeout saat menghentikan proses terminal.')), 20000)
         client.once('error', finish)
         client.once('ready', () => {
-          const command = 'for session in $(tmux list-sessions -F "#{session_name}" 2>/dev/null | grep -E "^' + tmuxBase + '(_|$)"); do tmux send-keys -t "$session" C-c; done'
-          client.exec(command, (error, stream) => {
+          client.exec(command, (error, remoteStream) => {
             if (error) return finish(error)
-            stream.on('data', chunk => { output += chunk.toString() })
-            stream.stderr.on('data', chunk => { output += chunk.toString() })
-            stream.once('close', code => {
-              if (code === 0 || /no server running|no current session|tmux:.*(not found|command not found)/i.test(output)) return finish(null)
+            remoteStream.on('data', chunk => { output += chunk.toString() })
+            remoteStream.stderr.on('data', chunk => { output += chunk.toString() })
+            remoteStream.once('close', code => {
+              if (code === 0 || /no server running|no current session|can't find session|tmux:.*(not found|command not found)/i.test(output)) {
+                if (/can't find session/i.test(output) && active) return finish(new Error('Sesi tmux terminal tidak ditemukan. Buka ulang terminal untuk membuat sesi baru.'))
+                return finish(null)
+              }
               finish(new Error('Proses tidak dapat dihentikan: ' + output.trim().slice(0, 140)))
             })
           })
@@ -541,7 +544,7 @@ const server = http.createServer(async (req, res) => {
           }
         })).catch(finish)
       })
-      return send(res, 200, { ok: true, poweredOff: true, terminalKeptOpen: false })
+      return send(res, 200, { ok: true, poweredOff: true, terminalKeptOpen: Boolean(active) })
     }
 
     if (req.method === 'POST' && url.pathname === '/api/terminal/ticket') {
@@ -735,6 +738,7 @@ websocketServer.on('connection', (ws, req, grant) => {
   if (activeTerminalSockets.has(activeKey)) { ws.close(1008, 'Sesi terminal sudah terbuka'); return }
   const client = new Client()
   let stream = null
+  let tmuxSessionName = ''
   let closed = false
   let heartbeatAlive = true
   let sshReady = false
@@ -764,10 +768,7 @@ websocketServer.on('connection', (ws, req, grant) => {
     userId: grant.userId,
     ws,
     cleanup,
-    interrupt: () => {
-      if (closed || !stream || ws.readyState !== 1) return false
-      try { stream.write('\u0003'); return true } catch { return false }
-    }
+    get tmuxSession() { return tmuxSessionName }
   })
   ws.on('close', cleanup)
   ws.on('error', cleanup)
@@ -781,6 +782,7 @@ websocketServer.on('connection', (ws, req, grant) => {
     sshReady = true
     const tmuxBase = 'vpsx_' + createHash('sha256').update(grant.userId + ':' + grant.serverId + ':' + grant.sessionId).digest('hex').slice(0, 24)
     const tmuxSession = tmuxBase + (grant.repoFullName && grant.branch ? '_' + createHash('sha256').update(grant.repoFullName + ':' + grant.branch).digest('hex').slice(0, 10) : '')
+    tmuxSessionName = tmuxSession
     const attach = (shell, persistent) => {
       stream = shell
       shell.on('data', data => { if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'output', data: data.toString('base64') })) })
