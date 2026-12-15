@@ -77,7 +77,7 @@ function CodeEditor({ value, onChange }) {
   </div>
 }
 
-function StudioTerminal({ token, serverId, repoFullName, branch, sessionId }) {
+function StudioTerminal({ token, serverId, repoFullName, branch, sessionId, keySignal, ctrlArmed, shiftArmed }) {
   const host = useRef(null)
   const [status, setStatus] = useState('Menunggu koneksi')
   const [error, setError] = useState('')
@@ -88,6 +88,8 @@ function StudioTerminal({ token, serverId, repoFullName, branch, sessionId }) {
     let disposed = false
     let terminalReady = false
     let pendingInput = ''
+    let ctrlMode = false
+    let shiftMode = false
     const term = new XTerminal({ cursorBlink: true, fontSize: 12, fontFamily: 'ui-monospace, SFMono-Regular, Consolas, monospace', theme: { background: '#090d12', foreground: '#d8e1ed', cursor: '#e5edf8', selectionBackground: '#334155' }, convertEol: true })
     const fit = new FitAddon()
     term.loadAddon(fit)
@@ -100,6 +102,7 @@ function StudioTerminal({ token, serverId, repoFullName, branch, sessionId }) {
         if (!response.ok) throw new Error(data.error || 'Gagal membuka terminal.')
         if (disposed) return
         socket = new WebSocket(API_URL.replace(/^http/, 'ws') + '/api/terminal?ticket=' + encodeURIComponent(data.ticket))
+        socketRef.current = socket
         socket.onopen = () => { setStatus('Terhubung'); setError(''); resize(); term.focus() }
         socket.onmessage = event => {
           try {
@@ -123,6 +126,8 @@ function StudioTerminal({ token, serverId, repoFullName, branch, sessionId }) {
         socket.onclose = () => { terminalReady = false; if (!disposed) setStatus('Terminal terputus') }
         socket.onerror = () => { if (!disposed) setError('Koneksi terminal gagal.') }
         term.onData(data => {
+          if (ctrlModeRef.current && /^[a-z]$/i.test(data)) { data = String.fromCharCode(data.toUpperCase().charCodeAt(0) - 64); ctrlModeRef.current = false }
+          else if (shiftModeRef.current && data.length === 1 && /[a-z]/i.test(data)) { data = data.toUpperCase(); shiftModeRef.current = false }
           if (socket?.readyState !== WebSocket.OPEN || !terminalReady) {
             pendingInput = (pendingInput + data).slice(-16384)
             return
@@ -137,6 +142,12 @@ function StudioTerminal({ token, serverId, repoFullName, branch, sessionId }) {
     connect()
     return () => { disposed = true; observer.disconnect(); try { socket?.close() } catch {}; term.dispose() }
   }, [token, serverId, repoFullName, branch])
+  useEffect(() => { ctrlModeRef.current = Boolean(ctrlArmed) }, [ctrlArmed])
+  useEffect(() => { shiftModeRef.current = Boolean(shiftArmed) }, [shiftArmed])
+  useEffect(() => {
+    if (!keySignal?.id || !socketRef.current || socketRef.current.readyState !== WebSocket.OPEN) return
+    socketRef.current.send(JSON.stringify({ type: 'input', data: keySignal.data }))
+  }, [keySignal])
   return <div className="studio-terminal-panel"><div className="studio-terminal-status"><span className={status === 'Terhubung' ? 'is-connected' : ''}/>{status}</div>{error && <div className="studio-terminal-error">{error}</div>}<div className="studio-terminal-host" ref={host}/></div>
 }
 
@@ -171,6 +182,10 @@ export default function CloudStudio({ token, terminalServerId, sidebarOpen, back
   const [pullDistance, setPullDistance] = useState(0)
   const [openFiles, setOpenFiles] = useState([])
   const [terminalOpen, setTerminalOpen] = useState(false)
+  const [ctrlArmed, setCtrlArmed] = useState(false)
+  const [shiftArmed, setShiftArmed] = useState(false)
+  const [keySignal, setKeySignal] = useState(null)
+  const sendTerminalKey = data => setKeySignal({ id: Date.now() + Math.random(), data })
   const terminalSessionId = 'session-cloud-' + ((repo?.full_name || '') + '-' + branch).replace(/[^a-zA-Z0-9-]/g, '-').slice(0, 60)
   const [branchMenuOpen, setBranchMenuOpen] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
@@ -313,8 +328,22 @@ export default function CloudStudio({ token, terminalServerId, sidebarOpen, back
         <span>Buka menu folder di header untuk menelusuri file dan folder repository.</span>
       </div>}
       {stage === 'editor' && (file || terminalOpen) && <div className="studio-editor">
-        {terminalOpen ? <StudioTerminal token={token} serverId={terminalServerId} repoFullName={repo.full_name} branch={branch} sessionId={terminalSessionId}/> : file ? <CodeEditor value={draft} onChange={setDraft}/> : null}
-        <div className="studio-bottom-dock"><div className="studio-open-tabs">
+        {terminalOpen ? <StudioTerminal token={token} serverId={terminalServerId} repoFullName={repo.full_name} branch={branch} sessionId={terminalSessionId} keySignal={keySignal} ctrlArmed={ctrlArmed} shiftArmed={shiftArmed}/> : file ? <CodeEditor value={draft} onChange={setDraft}/> : null}
+        <div className="studio-bottom-dock">
+          {terminalOpen && <div className="studio-terminal-keybar">
+            <button className={shiftArmed ? 'armed' : ''} onClick={() => {setShiftArmed(v => !v);setCtrlArmed(false)}}>Shift</button>
+            <button className={ctrlArmed ? 'armed' : ''} onClick={() => {setCtrlArmed(v => !v);setShiftArmed(false)}}>Ctrl</button>
+            <button onClick={() => sendTerminalKey('\u001b')}>Esc</button>
+            <button onClick={() => sendTerminalKey('\t')}>Tab</button>
+            <button onClick={() => sendTerminalKey('\u001b[Z')}>⇧Tab</button>
+            <button onClick={() => sendTerminalKey('\u001b[A')}>↑</button>
+            <button onClick={() => sendTerminalKey('\u001b[B')}>↓</button>
+            <button onClick={() => sendTerminalKey('\u001b[D')}>←</button>
+            <button onClick={() => sendTerminalKey('\u001b[C')}>→</button>
+            <button onClick={() => sendTerminalKey('\u000f')}>^O</button>
+            <button onClick={() => sendTerminalKey('\u0018')}>^X</button>
+          </div>}
+          <div className="studio-open-tabs">
           {openFiles.map(item => <button key={item.path} className={!terminalOpen && file?.path === item.path ? 'active' : ''} onClick={() => openFile({ path: item.path, name: item.name })}><FileCode2 size={13}/><span>{item.name}</span>{!terminalOpen && file?.path === item.path && <CircleDot size={9}/>}</button>)}
           <button className={terminalOpen ? 'active studio-terminal-tab' : 'studio-terminal-tab'} onClick={() => {setTerminalOpen(true);setStage('editor')}}><TerminalIcon size={14}/><span>Terminal</span></button>
         </div></div>
