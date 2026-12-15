@@ -85,6 +85,10 @@ function StudioTerminal({ token, serverId, repoFullName, branch, sessionId, keyS
   const shiftModeRef = useRef(false)
   const altModeRef = useRef(false)
   const [copyNotice, setCopyNotice] = useState('')
+  const [selection, setSelection] = useState(null)
+  const selectionRef = useRef(null)
+  const pressTimer = useRef(null)
+  const dragSide = useRef(null)
   const [status, setStatus] = useState('Menunggu koneksi')
   const [error, setError] = useState('')
   useEffect(() => {
@@ -155,17 +159,66 @@ function StudioTerminal({ token, serverId, repoFullName, branch, sessionId, keyS
     if (!keySignal?.id || !socketRef.current || socketRef.current.readyState !== WebSocket.OPEN) return
     socketRef.current.send(JSON.stringify({ type: 'input', data: keySignal.data }))
   }, [keySignal])
+  const pointToIndex = (clientX, clientY) => {
+    const term = terminalRef.current
+    const rect = host.current?.getBoundingClientRect()
+    if (!term || !rect) return 0
+    const colWidth = rect.width / Math.max(1, term.cols)
+    const rowHeight = rect.height / Math.max(1, term.rows)
+    const col = Math.max(0, Math.min(term.cols - 1, Math.floor((clientX - rect.left) / colWidth)))
+    const row = Math.max(0, Math.min(term.rows - 1, Math.floor((clientY - rect.top) / rowHeight)))
+    return (term.buffer.active.viewportY + row) * term.cols + col
+  }
+  const applySelection = (next) => {
+    selectionRef.current = next
+    setSelection(next)
+    const term = terminalRef.current
+    if (term && next) term.select(Math.min(next.start, next.end), Math.max(1, Math.abs(next.end - next.start) + 1))
+  }
+  const beginTouchSelect = event => {
+    if (event.target.closest('.studio-selection-handle,.studio-selection-copy')) return
+    clearTimeout(pressTimer.current)
+    const x = event.clientX, y = event.clientY
+    pressTimer.current = setTimeout(() => {
+      const index = pointToIndex(x, y)
+      applySelection({ start:index, end:index, active:true })
+      if (navigator.vibrate) navigator.vibrate(18)
+    }, 420)
+  }
+  const moveTouchSelect = event => {
+    if (pressTimer.current && !selectionRef.current?.active) {
+      if (Math.abs(event.movementX || 0) + Math.abs(event.movementY || 0) > 8) clearTimeout(pressTimer.current)
+    }
+  }
+  const endTouchSelect = () => { clearTimeout(pressTimer.current); pressTimer.current = null }
+  const moveSelectionHandle = (event, side) => {
+    if (!dragSide.current) return
+    event.preventDefault()
+    const index = pointToIndex(event.clientX, event.clientY)
+    const current = selectionRef.current
+    if (current) applySelection({ ...current, [side]:index, active:true })
+  }
   const copySelection = async () => {
     const selected = terminalRef.current?.getSelection() || ''
     if (!selected) { setCopyNotice('Pilih teks terminal dulu'); setTimeout(() => setCopyNotice(''), 1600); return }
     try {
       await navigator.clipboard.writeText(selected)
       terminalRef.current?.clearSelection()
+      selectionRef.current = null
+      setSelection(null)
       setCopyNotice('Tersalin')
     } catch { setCopyNotice('Clipboard tidak tersedia') }
     setTimeout(() => setCopyNotice(''), 1600)
   }
-  return <div className="studio-terminal-panel"><div className="studio-terminal-status"><span className={status === 'Terhubung' ? 'is-connected' : ''}/>{status}</div>{error && <div className="studio-terminal-error">{error}</div>}<div className="studio-terminal-host" ref={host}/><button type="button" className="studio-terminal-copy" onPointerDown={event => event.preventDefault()} onClick={copySelection}><Copy size={14}/>{copyNotice || 'Copy'}</button></div>
+  const handlePosition = index => {
+    const term = terminalRef.current
+    const rect = host.current?.getBoundingClientRect()
+    if (!term || !rect) return {left:0,top:0}
+    const row = Math.floor(index / term.cols) - term.buffer.active.viewportY
+    const col = index % term.cols
+    return {left:Math.max(0,Math.min(rect.width - 12, col * rect.width / term.cols)),top:Math.max(0,Math.min(rect.height - 12, row * rect.height / term.rows))}
+  }
+  return <div className="studio-terminal-panel"><div className="studio-terminal-status"><span className={status === 'Terhubung' ? 'is-connected' : ''}/>{status}</div>{error && <div className="studio-terminal-error">{error}</div>}<div className="studio-terminal-host" ref={host} onPointerDown={beginTouchSelect} onPointerMove={moveTouchSelect} onPointerUp={endTouchSelect} onPointerCancel={endTouchSelect}/>{selection && <><div className="studio-selection-handle start" style={handlePosition(selection.start)} onPointerDown={event => {event.preventDefault();event.stopPropagation();dragSide.current='start';event.currentTarget.setPointerCapture(event.pointerId)}} onPointerMove={event => moveSelectionHandle(event,'start')} onPointerUp={() => {dragSide.current=null}}/><div className="studio-selection-handle end" style={handlePosition(selection.end)} onPointerDown={event => {event.preventDefault();event.stopPropagation();dragSide.current='end';event.currentTarget.setPointerCapture(event.pointerId)}} onPointerMove={event => moveSelectionHandle(event,'end')} onPointerUp={() => {dragSide.current=null}}/><button type="button" className="studio-selection-copy" onPointerDown={event => event.preventDefault()} onClick={copySelection}><Copy size={14}/> Copy</button></>}<button type="button" className="studio-terminal-copy" onPointerDown={event => event.preventDefault()} onClick={copySelection}><Copy size={14}/>{copyNotice || 'Copy'}</button></div>
 }
 
 function TreeItems({ items, depth = 0, expanded, onToggle, onOpenFile, selectedPath }) {
