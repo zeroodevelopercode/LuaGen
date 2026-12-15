@@ -133,7 +133,7 @@ function StudioTerminal({ token, serverId, repoFullName, branch, sessionId, keyS
         term.onData(data => {
           if (ctrlModeRef.current && /^[a-z]$/i.test(data)) { data = String.fromCharCode(data.toUpperCase().charCodeAt(0) - 64); ctrlModeRef.current = false }
           else if (shiftModeRef.current && data.length === 1 && /[a-z]/i.test(data)) { data = data.toUpperCase(); shiftModeRef.current = false }
-          if (altModeRef.current) { data = '\\u001b' + data; altModeRef.current = false }
+          if (altModeRef.current) { data = '\u001b' + data; altModeRef.current = false }
           if (socket?.readyState !== WebSocket.OPEN || !terminalReady) {
             pendingInput = (pendingInput + data).slice(-16384)
             return
@@ -351,16 +351,16 @@ export default function CloudStudio({ token, terminalServerId, sidebarOpen, back
           {terminalOpen && <div className="studio-terminal-keybar">
             <button className={ctrlArmed ? 'armed' : ''} onClick={() => {setCtrlArmed(v => !v);setShiftArmed(false);setAltArmed(false)}}>Ctrl</button>
             <button className={altArmed ? 'armed' : ''} onClick={() => {setAltArmed(v => !v);setCtrlArmed(false);setShiftArmed(false)}}>Alt</button>
-            <button onClick={() => sendTerminalKey('\\u001b')}>Esc</button>
-            <button onClick={() => sendTerminalKey('\\u001b[A')}>↑</button>
-            <button onClick={() => sendTerminalKey('\\u001b[B')}>↓</button>
-            <button onClick={() => sendTerminalKey('\\u001b[D')}>←</button>
-            <button onClick={() => sendTerminalKey('\\u001b[C')}>→</button>
-            <button onClick={() => sendTerminalKey('\\u001b[H')}>Home</button>
-            <button onClick={() => sendTerminalKey('\\u001b[F')}>End</button>
-            <button onClick={() => sendTerminalKey('\\t')}>Tab</button>
+            <button onClick={() => sendTerminalKey('\u001b')}>Esc</button>
+            <button onClick={() => sendTerminalKey('\u001b[A')}>↑</button>
+            <button onClick={() => sendTerminalKey('\u001b[B')}>↓</button>
+            <button onClick={() => sendTerminalKey('\u001b[D')}>←</button>
+            <button onClick={() => sendTerminalKey('\u001b[C')}>→</button>
+            <button onClick={() => sendTerminalKey('\u001b[H')}>Home</button>
+            <button onClick={() => sendTerminalKey('\u001b[F')}>End</button>
+            <button onClick={() => sendTerminalKey('\t')}>Tab</button>
             <button className={shiftArmed ? 'armed' : ''} onClick={() => {setShiftArmed(v => !v);setCtrlArmed(false);setAltArmed(false)}}>Shift</button>
-            <button onClick={() => sendTerminalKey('\\r')}>Enter</button>
+            <button onClick={() => sendTerminalKey('\r')}>Enter</button>
           </div>}
           <div className="studio-open-tabs">
           {openFiles.map(item => <button key={item.path} className={!terminalOpen && file?.path === item.path ? 'active' : ''} onClick={() => openFile({ path: item.path, name: item.name })}><FileCode2 size={13}/><span>{item.name}</span>{!terminalOpen && file?.path === item.path && <CircleDot size={9}/>}</button>)}
