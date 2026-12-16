@@ -408,56 +408,13 @@
   padding:0 0 2px!important;
 }
 .cloud-studio-page .studio-terminal-host .xterm,
-.cloud-studio-page .studio-terminal-host .xterm-screen{
-  height:100%!important;
-  user-select:text!important;
-  -webkit-user-select:text!important;
-}
+.cloud-studio-page .studio-terminal-host .xterm-screen{height:100%!important}
 .cloud-studio-page .studio-terminal-host .xterm-viewport{
   overscroll-behavior:contain;
   -webkit-overflow-scrolling:touch;
-}
-.cloud-studio-page .studio-terminal-copy{
-  position:absolute;
-  z-index:6;
-  top:30px;
-  right:8px;
-  min-height:30px;
-  display:flex;
-  align-items:center;
-  justify-content:center;
-  gap:6px;
-  padding:0 10px;
-  border:1px solid #465164;
-  border-radius:8px;
-  background:rgba(28,36,48,.94);
-  color:#e7edf6;
-  font:650 10px Manrope,sans-serif;
-  box-shadow:0 3px 12px #0005;
-  touch-action:manipulation;
-  -webkit-tap-highlight-color:transparent;
 }
 @media(max-width:620px){
   .cloud-studio-page .studio-editor{padding-bottom:calc(90px + env(safe-area-inset-bottom,0px))!important}
   .cloud-studio-page .studio-bottom-dock:has(.studio-terminal-keybar) .studio-terminal-keybar{gap:4px!important;padding:0 5px!important}
   .cloud-studio-page .studio-bottom-dock:has(.studio-terminal-keybar) .studio-terminal-keybar button{min-width:35px!important;padding:0 8px!important}
-}
-
-
-/* Android long-press terminal selection with draggable range handles */
-.cloud-studio-page .studio-terminal-host{touch-action:pan-y;user-select:none;-webkit-user-select:none}
-.cloud-studio-page .studio-selection-handle{
-  position:absolute;z-index:12;width:22px;height:30px;margin-left:-7px;margin-top:-2px;
-  border-radius:12px 12px 12px 2px;background:#75aef7;border:2px solid #dcecff;
-  box-shadow:0 2px 9px #0009;touch-action:none;transform:translateY(7px);
-}
-.cloud-studio-page .studio-selection-handle::after{
-  content:"";position:absolute;left:8px;top:23px;width:2px;height:13px;background:#75aef7;
-}
-.cloud-studio-page .studio-selection-handle.end{transform:translateY(7px) rotate(90deg);border-radius:12px 12px 2px 12px}
-.cloud-studio-page .studio-selection-copy{
-  position:absolute;z-index:13;top:62px;right:10px;height:34px;padding:0 12px;
-  display:flex;align-items:center;gap:7px;border:1px solid #526783;border-radius:9px;
-  background:#26364b;color:#f4f8ff;font:650 12px Manrope,sans-serif;
-  box-shadow:0 4px 16px #0008;touch-action:manipulation;
 }
