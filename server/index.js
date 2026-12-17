@@ -505,7 +505,7 @@ const server = http.createServer(async (req, res) => {
       const tmuxSession = active?.tmuxSession || ''
       const tmuxBase = 'vpsx_' + createHash('sha256').update(user.id + ':' + serverId + ':' + sessionId).digest('hex').slice(0, 24)
       const command = tmuxSession
-        ? 'tmux send-keys -t ' + shellQuote(tmuxSession) + ' C-c'
+        ? 'tmux send-keys -t ' + shellQuote(tmuxSession + ':0.0') + ' C-c'
         : 'for session in $(tmux list-sessions -F "#{session_name}" 2>/dev/null | grep -E "^' + tmuxBase + '(_|$)"); do tmux send-keys -t "$session" C-c; done'
       await new Promise((resolve, reject) => {
         const client = new Client()
