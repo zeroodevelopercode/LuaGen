@@ -62,9 +62,10 @@ function CodeEditor({ value, onChange }) {
   const lines = Math.max(1, value.split('\n').length)
   const syncScroll = () => {
     const node = textarea.current
-    if (!node) return
-    const layer = node.parentElement?.querySelector('.studio-code-highlight')
-    const gutter = node.parentElement?.querySelector('.studio-line-numbers')
+    const wrap = node?.closest('.studio-code-wrap')
+    if (!node || !wrap) return
+    const layer = wrap.querySelector('.studio-code-highlight')
+    const gutter = wrap.querySelector('.studio-line-numbers')
     if (layer) { layer.scrollTop = node.scrollTop; layer.scrollLeft = node.scrollLeft }
     if (gutter) gutter.scrollTop = node.scrollTop
   }
@@ -72,7 +73,7 @@ function CodeEditor({ value, onChange }) {
     <div className="studio-line-numbers" aria-hidden="true">{Array.from({ length: lines }, (_, i) => <span key={i}>{i + 1}</span>)}</div>
     <div className="studio-code-layer">
       <pre className="studio-code-highlight" aria-hidden="true"><code dangerouslySetInnerHTML={{ __html: code + (value.endsWith('\n') ? ' ' : '') }}/></pre>
-      <textarea ref={textarea} value={value} onChange={e => onChange(e.target.value)} onScroll={syncScroll} spellCheck="false" autoCapitalize="off" autoCorrect="off" aria-label="Code editor"/>
+      <textarea ref={textarea} value={value} onChange={e => onChange(e.target.value)} onScroll={syncScroll} spellCheck="false" autoCapitalize="off" autoCorrect="off" aria-label="Code editor" autoComplete="off" />
     </div>
   </div>
 }
