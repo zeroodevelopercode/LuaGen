@@ -457,3 +457,75 @@
   -webkit-touch-callout:none!important;
   touch-action:manipulation!important;
 }
+
+
+/* Cloud Studio editor: one shared text grid for gutter, highlight and native selection */
+.cloud-studio-page .studio-code-wrap{
+  align-items:stretch!important;
+  overflow:hidden!important;
+  contain:layout paint;
+}
+.cloud-studio-page .studio-line-numbers,
+.cloud-studio-page .studio-code-highlight,
+.cloud-studio-page .studio-code-layer textarea{
+  box-sizing:border-box!important;
+  font-family:ui-monospace,SFMono-Regular,Consolas,monospace!important;
+  font-size:12px!important;
+  line-height:20px!important;
+  letter-spacing:0!important;
+  font-variant-ligatures:none!important;
+  tab-size:2!important;
+}
+.cloud-studio-page .studio-line-numbers{
+  padding-top:13px!important;
+  padding-bottom:28px!important;
+  overflow:hidden!important;
+  overscroll-behavior:contain;
+}
+.cloud-studio-page .studio-line-numbers span{
+  display:block!important;
+  height:20px!important;
+  line-height:20px!important;
+  white-space:nowrap!important;
+}
+.cloud-studio-page .studio-code-layer{
+  position:relative!important;
+  min-width:0!important;
+  overflow:hidden!important;
+}
+.cloud-studio-page .studio-code-highlight,
+.cloud-studio-page .studio-code-layer textarea{
+  inset:0!important;
+  box-sizing:border-box!important;
+  margin:0!important;
+  padding:13px 10px 28px 9px!important;
+  line-height:20px!important;
+  letter-spacing:0!important;
+  white-space:pre!important;
+  overflow:auto!important;
+  overscroll-behavior:contain;
+  -webkit-overflow-scrolling:touch;
+}
+.cloud-studio-page .studio-code-highlight{
+  pointer-events:none!important;
+  scrollbar-width:none;
+}
+.cloud-studio-page .studio-code-highlight::-webkit-scrollbar{display:none}
+.cloud-studio-page .studio-code-layer textarea{
+  z-index:2!important;
+  color:transparent!important;
+  -webkit-text-fill-color:transparent!important;
+  caret-color:#f4f7fb!important;
+  background:transparent!important;
+  resize:none!important;
+  user-select:text!important;
+  -webkit-user-select:text!important;
+  -webkit-touch-callout:default!important;
+  touch-action:pan-x pan-y!important;
+}
+.cloud-studio-page .studio-code-layer textarea::selection,
+.cloud-studio-page .studio-code-layer textarea::-moz-selection{
+  background:rgba(75,133,201,.72)!important;
+  color:transparent!important;
+  -webkit-text-fill-color:transparent!important;
+}
