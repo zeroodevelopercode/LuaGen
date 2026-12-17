@@ -813,7 +813,8 @@ websocketServer.on('connection', (ws, req, grant) => {
       checkStream.on('data', data => { tmuxPath += data.toString().trim() })
       checkStream.once('close', code => {
         if (code !== 0 || !tmuxPath) return openRegularShell(workspacePath)
-        client.exec(tmuxPath + ' new-session -A -s ' + tmuxSession + (workspacePath ? ' -c ' + workspaceQuoted : ''), { pty: { term: 'xterm-256color', cols: 100, rows: 30 } }, (error, shell) => {
+        const tmuxCommand = 'if ! ' + tmuxPath + ' has-session -t ' + tmuxSession + ' 2>/dev/null; then ' + tmuxPath + ' new-session -d -s ' + tmuxSession + (workspacePath ? ' -c ' + workspaceQuoted : '') + '; fi && ' + tmuxPath + ' set-option -t ' + tmuxSession + ' status off && ' + tmuxPath + ' set-option -t ' + tmuxSession + ' window-size latest && ' + tmuxPath + ' attach-session -t ' + tmuxSession
+        client.exec(tmuxCommand, { pty: { term: 'xterm-256color', cols: 100, rows: 30 } }, (error, shell) => {
           if (error) return openRegularShell(workspacePath)
           attach(shell, true)
         })
@@ -918,7 +919,7 @@ websocketServer.on('connection', (ws, req, grant) => {
     if (closed) return
     client.connect({
       host, port: record.port, username: record.username, password: decryptSecret(record.secret), readyTimeout: 20000,
-      keepaliveInterval: 15000, keepaliveCountMax: 3,
+      keepaliveInterval: 10000, keepaliveCountMax: 6,
       hostVerifier: key => {
         const fingerprint = createHash('sha256').update(key).digest('base64')
         const expected = Buffer.from(record.hostKeyFingerprint || '')
