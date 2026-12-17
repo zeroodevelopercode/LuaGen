@@ -143,6 +143,7 @@ function StudioTerminal({ token, serverId, repoFullName, branch, sessionId, keyS
                 pendingInput = ''
               }
               setStatus('Terhubung')
+              resize()
               term.focus()
             } else if (message.type === 'output') {
               term.write(Uint8Array.from(atob(message.data), c => c.charCodeAt(0)))
