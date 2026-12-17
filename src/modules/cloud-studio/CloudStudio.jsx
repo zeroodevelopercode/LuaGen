@@ -92,6 +92,9 @@ function StudioTerminal({ token, serverId, repoFullName, branch, sessionId, keyS
     let socket
     let disposed = false
     let terminalReady = false
+    let reconnectTimer = null
+    let reconnectAttempt = 0
+    let connecting = false
     let pendingInput = ''
     const term = new XTerminal({ cursorBlink: true, scrollback: 10000, fontSize: 12, fontFamily: 'ui-monospace, SFMono-Regular, Consolas, monospace', theme: { background: '#090d12', foreground: '#d8e1ed', cursor: '#e5edf8', selectionBackground: '#334155' }, convertEol: false })
     const fit = new FitAddon()
@@ -99,15 +102,25 @@ function StudioTerminal({ token, serverId, repoFullName, branch, sessionId, keyS
     term.open(host.current)
     terminalRef.current = term
     const resize = () => { try { fit.fit(); if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows })) } catch {} }
+    const scheduleReconnect = () => {
+      if (disposed || reconnectTimer || connecting) return
+      const delay = Math.min(15000, 1200 * (2 ** Math.min(reconnectAttempt, 4)))
+      reconnectAttempt += 1
+      setStatus('Menyambungkan ulang…')
+      reconnectTimer = setTimeout(() => { reconnectTimer = null; connect() }, delay)
+    }
     const connect = async () => {
+      if (disposed || connecting) return
+      connecting = true
       try {
         const response = await fetch(API_URL + '/api/terminal/ticket', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ serverId, sessionId, repoFullName, branch }) })
         const data = await response.json()
         if (!response.ok) throw new Error(data.error || 'Gagal membuka terminal.')
-        if (disposed) return
+        if (disposed) { connecting = false; return }
         socket = new WebSocket(API_URL.replace(/^http/, 'ws') + '/api/terminal?ticket=' + encodeURIComponent(data.ticket))
         socketRef.current = socket
-        socket.onopen = () => { setStatus('Terhubung'); setError(''); resize(); term.focus() }
+        connecting = false
+        socket.onopen = () => { reconnectAttempt = 0; setStatus('Terhubung'); setError(''); resize(); term.focus() }
         socket.onmessage = event => {
           try {
             const message = JSON.parse(event.data)
@@ -127,7 +140,7 @@ function StudioTerminal({ token, serverId, repoFullName, branch, sessionId, keyS
             }
           } catch {}
         }
-        socket.onclose = () => { terminalReady = false; if (!disposed) setStatus('Terminal terputus') }
+        socket.onclose = () => { terminalReady = false; if (socketRef.current === socket) socketRef.current = null; if (!disposed) scheduleReconnect() }
         socket.onerror = () => { if (!disposed) setError('Koneksi terminal gagal.') }
         term.onData(data => {
           if (ctrlModeRef.current) { if (/^[a-z]$/i.test(data)) data = String.fromCharCode(data.toUpperCase().charCodeAt(0) - 64); ctrlModeRef.current = false; onModifierConsumed?.('ctrl') }
@@ -140,12 +153,14 @@ function StudioTerminal({ token, serverId, repoFullName, branch, sessionId, keyS
           socket.send(JSON.stringify({ type: 'input', data }))
         })
         term.onResize(size => { if (socket?.readyState === WebSocket.OPEN && terminalReady) socket.send(JSON.stringify({ type: 'resize', cols: size.cols, rows: size.rows })) })
-      } catch (e) { setError(e.message); setStatus('Tidak terhubung') }
+      } catch (e) { connecting = false; if (!disposed) { setError(e.message); scheduleReconnect() } }
     }
     const observer = new ResizeObserver(resize)
     observer.observe(host.current)
+    const onOnline = () => { if (!socketRef.current || socketRef.current.readyState > WebSocket.OPEN) { if (reconnectTimer) clearTimeout(reconnectTimer); reconnectTimer = null; connect() } }
+    window.addEventListener('online', onOnline)
     connect()
-    return () => { disposed = true; observer.disconnect(); socketRef.current = null; terminalRef.current = null; try { socket?.close() } catch {}; term.dispose() }
+    return () => { disposed = true; if (reconnectTimer) clearTimeout(reconnectTimer); window.removeEventListener('online', onOnline); observer.disconnect(); socketRef.current = null; terminalRef.current = null; try { socket?.close() } catch {}; term.dispose() }
   }, [token, serverId, repoFullName, branch])
   useEffect(() => { ctrlModeRef.current = Boolean(ctrlArmed) }, [ctrlArmed])
   useEffect(() => { shiftModeRef.current = Boolean(shiftArmed) }, [shiftArmed])
