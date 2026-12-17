@@ -95,13 +95,24 @@ function StudioTerminal({ token, serverId, repoFullName, branch, sessionId, keyS
     let reconnectTimer = null
     let reconnectAttempt = 0
     let connecting = false
+    let heartbeatTimer = null
+    let lastPongAt = 0
     let pendingInput = ''
     const term = new XTerminal({ cursorBlink: true, scrollback: 10000, fontSize: 12, fontFamily: 'ui-monospace, SFMono-Regular, Consolas, monospace', theme: { background: '#090d12', foreground: '#d8e1ed', cursor: '#e5edf8', selectionBackground: '#334155' }, convertEol: false })
     const fit = new FitAddon()
     term.loadAddon(fit)
     term.open(host.current)
     terminalRef.current = term
-    const resize = () => { try { fit.fit(); if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows })) } catch {} }
+    const resize = () => { try { fit.fit(); const activeSocket = socketRef.current; if (activeSocket?.readyState === WebSocket.OPEN && terminalReady) activeSocket.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows })) } catch {} }
+    term.onData(data => {
+      if (ctrlModeRef.current) { if (/^[a-z]$/i.test(data)) data = String.fromCharCode(data.toUpperCase().charCodeAt(0) - 64); ctrlModeRef.current = false; onModifierConsumed?.('ctrl') }
+      else if (shiftModeRef.current) { if (data.length === 1 && /[a-z]/i.test(data)) data = data.toUpperCase(); shiftModeRef.current = false; onModifierConsumed?.('shift') }
+      else if (altModeRef.current) { data = String.fromCharCode(27) + data; altModeRef.current = false; onModifierConsumed?.('alt') }
+      const activeSocket = socketRef.current
+      if (activeSocket?.readyState !== WebSocket.OPEN || !terminalReady) { pendingInput = (pendingInput + data).slice(-16384); return }
+      activeSocket.send(JSON.stringify({ type: 'input', data }))
+    })
+    term.onResize(size => { const activeSocket = socketRef.current; if (activeSocket?.readyState === WebSocket.OPEN && terminalReady) activeSocket.send(JSON.stringify({ type: 'resize', cols: size.cols, rows: size.rows })) })
     const scheduleReconnect = () => {
       if (disposed || reconnectTimer || connecting) return
       const delay = Math.min(15000, 1200 * (2 ** Math.min(reconnectAttempt, 4)))
@@ -120,11 +131,12 @@ function StudioTerminal({ token, serverId, repoFullName, branch, sessionId, keyS
         socket = new WebSocket(API_URL.replace(/^http/, 'ws') + '/api/terminal?ticket=' + encodeURIComponent(data.ticket))
         socketRef.current = socket
         connecting = false
-        socket.onopen = () => { reconnectAttempt = 0; setStatus('Terhubung'); setError(''); resize(); term.focus() }
+        socket.onopen = () => { reconnectAttempt = 0; lastPongAt = Date.now(); setStatus('Terhubung'); setError(''); requestAnimationFrame(() => { resize(); term.focus() }); if (heartbeatTimer) clearInterval(heartbeatTimer); heartbeatTimer = setInterval(() => { const activeSocket = socketRef.current; if (activeSocket?.readyState !== WebSocket.OPEN) return; if (Date.now() - lastPongAt > 50000) { activeSocket.close(); return } activeSocket.send(JSON.stringify({ type: 'ping' })) }, 20000) }
         socket.onmessage = event => {
           try {
             const message = JSON.parse(event.data)
-            if (message.type === 'ready') {
+            if (message.type === 'pong') { lastPongAt = Date.now() }
+            else if (message.type === 'ready') {
               terminalReady = true
               if (pendingInput) {
                 socket.send(JSON.stringify({ type: 'input', data: pendingInput }))
@@ -142,17 +154,6 @@ function StudioTerminal({ token, serverId, repoFullName, branch, sessionId, keyS
         }
         socket.onclose = () => { terminalReady = false; if (socketRef.current === socket) socketRef.current = null; if (!disposed) scheduleReconnect() }
         socket.onerror = () => { if (!disposed) setError('Koneksi terminal gagal.') }
-        term.onData(data => {
-          if (ctrlModeRef.current) { if (/^[a-z]$/i.test(data)) data = String.fromCharCode(data.toUpperCase().charCodeAt(0) - 64); ctrlModeRef.current = false; onModifierConsumed?.('ctrl') }
-          else if (shiftModeRef.current) { if (data.length === 1 && /[a-z]/i.test(data)) data = data.toUpperCase(); shiftModeRef.current = false; onModifierConsumed?.('shift') }
-          else if (altModeRef.current) { data = '\u001b' + data; altModeRef.current = false; onModifierConsumed?.('alt') }
-          if (socket?.readyState !== WebSocket.OPEN || !terminalReady) {
-            pendingInput = (pendingInput + data).slice(-16384)
-            return
-          }
-          socket.send(JSON.stringify({ type: 'input', data }))
-        })
-        term.onResize(size => { if (socket?.readyState === WebSocket.OPEN && terminalReady) socket.send(JSON.stringify({ type: 'resize', cols: size.cols, rows: size.rows })) })
       } catch (e) { connecting = false; if (!disposed) { setError(e.message); scheduleReconnect() } }
     }
     const observer = new ResizeObserver(resize)
@@ -160,7 +161,7 @@ function StudioTerminal({ token, serverId, repoFullName, branch, sessionId, keyS
     const onOnline = () => { if (!socketRef.current || socketRef.current.readyState > WebSocket.OPEN) { if (reconnectTimer) clearTimeout(reconnectTimer); reconnectTimer = null; connect() } }
     window.addEventListener('online', onOnline)
     connect()
-    return () => { disposed = true; if (reconnectTimer) clearTimeout(reconnectTimer); window.removeEventListener('online', onOnline); observer.disconnect(); socketRef.current = null; terminalRef.current = null; try { socket?.close() } catch {}; term.dispose() }
+    return () => { disposed = true; if (reconnectTimer) clearTimeout(reconnectTimer); if (heartbeatTimer) clearInterval(heartbeatTimer); window.removeEventListener('online', onOnline); observer.disconnect(); socketRef.current = null; terminalRef.current = null; try { socket?.close() } catch {}; term.dispose() }
   }, [token, serverId, repoFullName, branch])
   useEffect(() => { ctrlModeRef.current = Boolean(ctrlArmed) }, [ctrlArmed])
   useEffect(() => { shiftModeRef.current = Boolean(shiftArmed) }, [shiftArmed])
