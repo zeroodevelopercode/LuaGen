@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Github, Folder, FolderOpen, FileCode2, Search, GitBranch, ChevronRight, LoaderCircle, RefreshCw, Terminal as TerminalIcon, CircleDot } from 'lucide-react'
+import { Github, Folder, FolderOpen, FileCode2, Search, GitBranch, ChevronRight, LoaderCircle, RefreshCw, Terminal as TerminalIcon, CircleDot, Save, Check } from 'lucide-react'
 import { Terminal as XTerminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 
@@ -198,6 +198,7 @@ export default function CloudStudio({ token, terminalServerId, sidebarOpen, back
   const [tree, setTree] = useState([])
   const [file, setFile] = useState(null)
   const [draft, setDraft] = useState('')
+  const [saving, setSaving] = useState(false)
   const [query, setQuery] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -301,6 +302,37 @@ export default function CloudStudio({ token, terminalServerId, sidebarOpen, back
     return next
   })
 
+  const saveFile = async () => {
+    if (!file || !repo || !dirty || saving) return
+    const target = { ...file }
+    const content = draft
+    const storageKey = 'vpsx_studio_draft:' + repo.full_name + ':' + branch + ':' + target.path
+    setSaving(true)
+    setError('')
+    setNotice('')
+    try {
+      const data = await request('/api/github/repos/' + encodeURIComponent(repo.full_name.split('/')[0]) + '/' + encodeURIComponent(repo.name) + '/file', token, {
+        method: 'PUT',
+        body: JSON.stringify({
+          path: target.path,
+          branch,
+          content,
+          sha: target.sha,
+          message: 'Update ' + target.path + ' from VpsX Cloud Studio'
+        })
+      })
+      if (!data.sha) throw new Error('GitHub tidak mengembalikan SHA file yang baru.')
+      setFile(current => current?.path === target.path ? { ...current, sha: data.sha, content } : current)
+      if (draft === content) localStorage.removeItem(storageKey)
+      else localStorage.setItem(storageKey, draft)
+      setNotice('Tersimpan di GitHub')
+    } catch (e) {
+      setError(e.message || 'Gagal menyimpan file ke GitHub.')
+    } finally {
+      setSaving(false)
+    }
+  }
+
   const openFile = async item => {
     setBusy(true); setError('')
     try {
@@ -372,7 +404,18 @@ export default function CloudStudio({ token, terminalServerId, sidebarOpen, back
             <button onClick={() => sendTerminalKey('\r')}>Enter</button>
           </div>}
           <div className="studio-open-tabs">
-          {openFiles.map(item => <button key={item.path} className={!terminalOpen && file?.path === item.path ? 'active' : ''} onClick={() => openFile({ path: item.path, name: item.name })}><FileCode2 size={13}/><span>{item.name}</span>{!terminalOpen && file?.path === item.path && <CircleDot size={9}/>}</button>)}
+          {openFiles.map(item => {
+            const active = !terminalOpen && file?.path === item.path
+            return <div className={'studio-file-tab' + (active ? ' active' : '')} key={item.path}>
+              <button className={active ? 'active' : ''} onClick={() => openFile({ path: item.path, name: item.name })}>
+                <FileCode2 size={13}/><span>{item.name}</span>
+                {active && <span className={'studio-save-indicator' + (dirty ? ' is-dirty' : '')} title={dirty ? 'Belum disimpan' : 'Tersimpan di GitHub'}>{dirty ? <CircleDot size={9}/> : <Check size={10}/>}</span>}
+              </button>
+              {active && <button className="studio-save-button" onClick={saveFile} disabled={!dirty || saving} aria-label="Simpan file ke GitHub" title={saving ? 'Menyimpan ke GitHub…' : dirty ? 'Simpan ke GitHub' : 'Sudah tersimpan di GitHub'}>
+                {saving ? <LoaderCircle size={15} className="spin"/> : <Save size={15}/>}
+              </button>}
+            </div>
+          })}
           <button className={terminalOpen ? 'active studio-terminal-tab' : 'studio-terminal-tab'} onClick={() => {setTerminalOpen(true);setStage('editor')}}><TerminalIcon size={14}/><span>Terminal</span></button>
         </div></div>
       </div>}
