@@ -77,8 +77,9 @@ function CodeEditor({ value, onChange }) {
   </div>
 }
 
-function StudioTerminal({ token, serverId, repoFullName, branch, sessionId, keySignal, ctrlArmed, shiftArmed, altArmed }) {
+function StudioTerminal({ token, serverId, repoFullName, branch, sessionId, keySignal, ctrlArmed, shiftArmed, altArmed, onModifierConsumed }) {
   const host = useRef(null)
+  const terminalRef = useRef(null)
   const socketRef = useRef(null)
   const ctrlModeRef = useRef(false)
   const shiftModeRef = useRef(false)
@@ -92,10 +93,11 @@ function StudioTerminal({ token, serverId, repoFullName, branch, sessionId, keyS
     let disposed = false
     let terminalReady = false
     let pendingInput = ''
-    const term = new XTerminal({ cursorBlink: true, fontSize: 12, fontFamily: 'ui-monospace, SFMono-Regular, Consolas, monospace', theme: { background: '#090d12', foreground: '#d8e1ed', cursor: '#e5edf8', selectionBackground: '#334155' }, convertEol: true })
+    const term = new XTerminal({ cursorBlink: true, scrollback: 10000, fontSize: 12, fontFamily: 'ui-monospace, SFMono-Regular, Consolas, monospace', theme: { background: '#090d12', foreground: '#d8e1ed', cursor: '#e5edf8', selectionBackground: '#334155' }, convertEol: false })
     const fit = new FitAddon()
     term.loadAddon(fit)
     term.open(host.current)
+    terminalRef.current = term
     const resize = () => { try { fit.fit(); if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows })) } catch {} }
     const connect = async () => {
       try {
@@ -128,9 +130,9 @@ function StudioTerminal({ token, serverId, repoFullName, branch, sessionId, keyS
         socket.onclose = () => { terminalReady = false; if (!disposed) setStatus('Terminal terputus') }
         socket.onerror = () => { if (!disposed) setError('Koneksi terminal gagal.') }
         term.onData(data => {
-          if (ctrlModeRef.current && /^[a-z]$/i.test(data)) { data = String.fromCharCode(data.toUpperCase().charCodeAt(0) - 64); ctrlModeRef.current = false }
-          else if (shiftModeRef.current && data.length === 1 && /[a-z]/i.test(data)) { data = data.toUpperCase(); shiftModeRef.current = false }
-          if (altModeRef.current) { data = '\u001b' + data; altModeRef.current = false }
+          if (ctrlModeRef.current) { if (/^[a-z]$/i.test(data)) data = String.fromCharCode(data.toUpperCase().charCodeAt(0) - 64); ctrlModeRef.current = false; onModifierConsumed?.('ctrl') }
+          else if (shiftModeRef.current) { if (data.length === 1 && /[a-z]/i.test(data)) data = data.toUpperCase(); shiftModeRef.current = false; onModifierConsumed?.('shift') }
+          else if (altModeRef.current) { data = '\u001b' + data; altModeRef.current = false; onModifierConsumed?.('alt') }
           if (socket?.readyState !== WebSocket.OPEN || !terminalReady) {
             pendingInput = (pendingInput + data).slice(-16384)
             return
@@ -143,14 +145,15 @@ function StudioTerminal({ token, serverId, repoFullName, branch, sessionId, keyS
     const observer = new ResizeObserver(resize)
     observer.observe(host.current)
     connect()
-    return () => { disposed = true; observer.disconnect(); socketRef.current = null; try { socket?.close() } catch {}; term.dispose() }
+    return () => { disposed = true; observer.disconnect(); socketRef.current = null; terminalRef.current = null; try { socket?.close() } catch {}; term.dispose() }
   }, [token, serverId, repoFullName, branch])
   useEffect(() => { ctrlModeRef.current = Boolean(ctrlArmed) }, [ctrlArmed])
   useEffect(() => { shiftModeRef.current = Boolean(shiftArmed) }, [shiftArmed])
   useEffect(() => { altModeRef.current = Boolean(altArmed) }, [altArmed])
   useEffect(() => {
-    if (!keySignal?.id || !socketRef.current || socketRef.current.readyState !== WebSocket.OPEN) return
-    socketRef.current.send(JSON.stringify({ type: 'input', data: keySignal.data }))
+    if (!keySignal?.id) return
+    if (socketRef.current?.readyState === WebSocket.OPEN) socketRef.current.send(JSON.stringify({ type: 'input', data: keySignal.data }))
+    terminalRef.current?.focus()
   }, [keySignal])
   return <div className="studio-terminal-panel"><div className="studio-terminal-status"><span className={status === 'Terhubung' ? 'is-connected' : ''}/>{status}</div>{error && <div className="studio-terminal-error">{error}</div>}<div className="studio-terminal-host" ref={host}/></div>
 }
@@ -191,6 +194,7 @@ export default function CloudStudio({ token, terminalServerId, sidebarOpen, back
   const [altArmed, setAltArmed] = useState(false)
   const [keySignal, setKeySignal] = useState(null)
   const sendTerminalKey = data => setKeySignal({ id: Date.now() + Math.random(), data })
+  const consumeModifier = type => { if (type === 'ctrl') setCtrlArmed(false); if (type === 'shift') setShiftArmed(false); if (type === 'alt') setAltArmed(false) }
   const terminalSessionId = 'session-cloud-' + ((repo?.full_name || '') + '-' + branch).replace(/[^a-zA-Z0-9-]/g, '-').slice(0, 60)
   const [branchMenuOpen, setBranchMenuOpen] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
@@ -333,9 +337,9 @@ export default function CloudStudio({ token, terminalServerId, sidebarOpen, back
         <span>Buka menu folder di header untuk menelusuri file dan folder repository.</span>
       </div>}
       {stage === 'editor' && (file || terminalOpen) && <div className="studio-editor">
-        {terminalOpen ? <StudioTerminal token={token} serverId={terminalServerId} repoFullName={repo.full_name} branch={branch} sessionId={terminalSessionId} keySignal={keySignal} ctrlArmed={ctrlArmed} shiftArmed={shiftArmed} altArmed={altArmed}/> : file ? <CodeEditor value={draft} onChange={setDraft}/> : null}
+        {terminalOpen ? <StudioTerminal token={token} serverId={terminalServerId} repoFullName={repo.full_name} branch={branch} sessionId={terminalSessionId} keySignal={keySignal} ctrlArmed={ctrlArmed} shiftArmed={shiftArmed} altArmed={altArmed} onModifierConsumed={consumeModifier}/> : file ? <CodeEditor value={draft} onChange={setDraft}/> : null}
         <div className="studio-bottom-dock">
-          {terminalOpen && <div className="studio-terminal-keybar">
+          {terminalOpen && <div className="studio-terminal-keybar" onPointerDown={event => { if (event.target.closest('button')) event.preventDefault() }}>
             <button className={ctrlArmed ? 'armed' : ''} onClick={() => {setCtrlArmed(v => !v);setShiftArmed(false);setAltArmed(false)}}>Ctrl</button>
             <button className={altArmed ? 'armed' : ''} onClick={() => {setAltArmed(v => !v);setCtrlArmed(false);setShiftArmed(false)}}>Alt</button>
             <button onClick={() => sendTerminalKey('\u001b')}>Esc</button>
