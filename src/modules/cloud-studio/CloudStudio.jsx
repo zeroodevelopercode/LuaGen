@@ -77,8 +77,9 @@ function CodeEditor({ value, onChange }) {
   </div>
 }
 
-function StudioTerminal({ token, serverId, repoFullName, branch, sessionId, keySignal, ctrlArmed, shiftArmed, altArmed }) {
+function StudioTerminal({ token, serverId, repoFullName, branch, sessionId, keySignal, ctrlArmed, shiftArmed, altArmed, onModifierConsumed }) {
   const host = useRef(null)
+  const terminalRef = useRef(null)
   const socketRef = useRef(null)
   const ctrlModeRef = useRef(false)
   const shiftModeRef = useRef(false)
@@ -91,31 +92,58 @@ function StudioTerminal({ token, serverId, repoFullName, branch, sessionId, keyS
     let socket
     let disposed = false
     let terminalReady = false
+    let reconnectTimer = null
+    let reconnectAttempt = 0
+    let connecting = false
+    let heartbeatTimer = null
+    let lastPongAt = 0
     let pendingInput = ''
-    const term = new XTerminal({ cursorBlink: true, fontSize: 12, fontFamily: 'ui-monospace, SFMono-Regular, Consolas, monospace', theme: { background: '#090d12', foreground: '#d8e1ed', cursor: '#e5edf8', selectionBackground: '#334155' }, convertEol: true })
+    const term = new XTerminal({ cursorBlink: true, scrollback: 10000, fontSize: 12, fontFamily: 'ui-monospace, SFMono-Regular, Consolas, monospace', theme: { background: '#090d12', foreground: '#d8e1ed', cursor: '#e5edf8', selectionBackground: '#334155' }, convertEol: false })
     const fit = new FitAddon()
     term.loadAddon(fit)
     term.open(host.current)
-    const resize = () => { try { fit.fit(); if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows })) } catch {} }
+    terminalRef.current = term
+    const resize = () => { try { fit.fit(); const activeSocket = socketRef.current; if (activeSocket?.readyState === WebSocket.OPEN && terminalReady) activeSocket.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows })) } catch {} }
+    term.onData(data => {
+      if (ctrlModeRef.current) { if (/^[a-z]$/i.test(data)) data = String.fromCharCode(data.toUpperCase().charCodeAt(0) - 64); ctrlModeRef.current = false; onModifierConsumed?.('ctrl') }
+      else if (shiftModeRef.current) { if (data.length === 1 && /[a-z]/i.test(data)) data = data.toUpperCase(); shiftModeRef.current = false; onModifierConsumed?.('shift') }
+      else if (altModeRef.current) { data = String.fromCharCode(27) + data; altModeRef.current = false; onModifierConsumed?.('alt') }
+      const activeSocket = socketRef.current
+      if (activeSocket?.readyState !== WebSocket.OPEN || !terminalReady) { pendingInput = (pendingInput + data).slice(-16384); return }
+      activeSocket.send(JSON.stringify({ type: 'input', data }))
+    })
+    term.onResize(size => { const activeSocket = socketRef.current; if (activeSocket?.readyState === WebSocket.OPEN && terminalReady) activeSocket.send(JSON.stringify({ type: 'resize', cols: size.cols, rows: size.rows })) })
+    const scheduleReconnect = () => {
+      if (disposed || reconnectTimer || connecting) return
+      const delay = Math.min(15000, 1200 * (2 ** Math.min(reconnectAttempt, 4)))
+      reconnectAttempt += 1
+      setStatus('Menyambungkan ulang…')
+      reconnectTimer = setTimeout(() => { reconnectTimer = null; connect() }, delay)
+    }
     const connect = async () => {
+      if (disposed || connecting) return
+      connecting = true
       try {
         const response = await fetch(API_URL + '/api/terminal/ticket', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ serverId, sessionId, repoFullName, branch }) })
         const data = await response.json()
         if (!response.ok) throw new Error(data.error || 'Gagal membuka terminal.')
-        if (disposed) return
+        if (disposed) { connecting = false; return }
         socket = new WebSocket(API_URL.replace(/^http/, 'ws') + '/api/terminal?ticket=' + encodeURIComponent(data.ticket))
         socketRef.current = socket
-        socket.onopen = () => { setStatus('Terhubung'); setError(''); resize(); term.focus() }
+        connecting = false
+        socket.onopen = () => { reconnectAttempt = 0; lastPongAt = Date.now(); setStatus('Terhubung'); setError(''); requestAnimationFrame(() => { resize(); term.focus() }); if (heartbeatTimer) clearInterval(heartbeatTimer); heartbeatTimer = setInterval(() => { const activeSocket = socketRef.current; if (activeSocket?.readyState !== WebSocket.OPEN) return; if (Date.now() - lastPongAt > 50000) { activeSocket.close(); return } activeSocket.send(JSON.stringify({ type: 'ping' })) }, 20000) }
         socket.onmessage = event => {
           try {
             const message = JSON.parse(event.data)
-            if (message.type === 'ready') {
+            if (message.type === 'pong') { lastPongAt = Date.now() }
+            else if (message.type === 'ready') {
               terminalReady = true
               if (pendingInput) {
                 socket.send(JSON.stringify({ type: 'input', data: pendingInput }))
                 pendingInput = ''
               }
               setStatus('Terhubung')
+              resize()
               term.focus()
             } else if (message.type === 'output') {
               term.write(Uint8Array.from(atob(message.data), c => c.charCodeAt(0)))
@@ -125,32 +153,24 @@ function StudioTerminal({ token, serverId, repoFullName, branch, sessionId, keyS
             }
           } catch {}
         }
-        socket.onclose = () => { terminalReady = false; if (!disposed) setStatus('Terminal terputus') }
+        socket.onclose = () => { terminalReady = false; if (socketRef.current === socket) socketRef.current = null; if (!disposed) scheduleReconnect() }
         socket.onerror = () => { if (!disposed) setError('Koneksi terminal gagal.') }
-        term.onData(data => {
-          if (ctrlModeRef.current && /^[a-z]$/i.test(data)) { data = String.fromCharCode(data.toUpperCase().charCodeAt(0) - 64); ctrlModeRef.current = false }
-          else if (shiftModeRef.current && data.length === 1 && /[a-z]/i.test(data)) { data = data.toUpperCase(); shiftModeRef.current = false }
-          if (altModeRef.current) { data = '\u001b' + data; altModeRef.current = false }
-          if (socket?.readyState !== WebSocket.OPEN || !terminalReady) {
-            pendingInput = (pendingInput + data).slice(-16384)
-            return
-          }
-          socket.send(JSON.stringify({ type: 'input', data }))
-        })
-        term.onResize(size => { if (socket?.readyState === WebSocket.OPEN && terminalReady) socket.send(JSON.stringify({ type: 'resize', cols: size.cols, rows: size.rows })) })
-      } catch (e) { setError(e.message); setStatus('Tidak terhubung') }
+      } catch (e) { connecting = false; if (!disposed) { setError(e.message); scheduleReconnect() } }
     }
     const observer = new ResizeObserver(resize)
     observer.observe(host.current)
+    const onOnline = () => { if (!socketRef.current || socketRef.current.readyState > WebSocket.OPEN) { if (reconnectTimer) clearTimeout(reconnectTimer); reconnectTimer = null; connect() } }
+    window.addEventListener('online', onOnline)
     connect()
-    return () => { disposed = true; observer.disconnect(); socketRef.current = null; try { socket?.close() } catch {}; term.dispose() }
+    return () => { disposed = true; if (reconnectTimer) clearTimeout(reconnectTimer); if (heartbeatTimer) clearInterval(heartbeatTimer); window.removeEventListener('online', onOnline); observer.disconnect(); socketRef.current = null; terminalRef.current = null; try { socket?.close() } catch {}; term.dispose() }
   }, [token, serverId, repoFullName, branch])
   useEffect(() => { ctrlModeRef.current = Boolean(ctrlArmed) }, [ctrlArmed])
   useEffect(() => { shiftModeRef.current = Boolean(shiftArmed) }, [shiftArmed])
   useEffect(() => { altModeRef.current = Boolean(altArmed) }, [altArmed])
   useEffect(() => {
-    if (!keySignal?.id || !socketRef.current || socketRef.current.readyState !== WebSocket.OPEN) return
-    socketRef.current.send(JSON.stringify({ type: 'input', data: keySignal.data }))
+    if (!keySignal?.id) return
+    if (socketRef.current?.readyState === WebSocket.OPEN) socketRef.current.send(JSON.stringify({ type: 'input', data: keySignal.data }))
+    terminalRef.current?.focus()
   }, [keySignal])
   return <div className="studio-terminal-panel"><div className="studio-terminal-status"><span className={status === 'Terhubung' ? 'is-connected' : ''}/>{status}</div>{error && <div className="studio-terminal-error">{error}</div>}<div className="studio-terminal-host" ref={host}/></div>
 }
@@ -191,6 +211,7 @@ export default function CloudStudio({ token, terminalServerId, sidebarOpen, back
   const [altArmed, setAltArmed] = useState(false)
   const [keySignal, setKeySignal] = useState(null)
   const sendTerminalKey = data => setKeySignal({ id: Date.now() + Math.random(), data })
+  const consumeModifier = type => { if (type === 'ctrl') setCtrlArmed(false); if (type === 'shift') setShiftArmed(false); if (type === 'alt') setAltArmed(false) }
   const terminalSessionId = 'session-cloud-' + ((repo?.full_name || '') + '-' + branch).replace(/[^a-zA-Z0-9-]/g, '-').slice(0, 60)
   const [branchMenuOpen, setBranchMenuOpen] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
@@ -333,9 +354,9 @@ export default function CloudStudio({ token, terminalServerId, sidebarOpen, back
         <span>Buka menu folder di header untuk menelusuri file dan folder repository.</span>
       </div>}
       {stage === 'editor' && (file || terminalOpen) && <div className="studio-editor">
-        {terminalOpen ? <StudioTerminal token={token} serverId={terminalServerId} repoFullName={repo.full_name} branch={branch} sessionId={terminalSessionId} keySignal={keySignal} ctrlArmed={ctrlArmed} shiftArmed={shiftArmed} altArmed={altArmed}/> : file ? <CodeEditor value={draft} onChange={setDraft}/> : null}
+        {terminalOpen ? <StudioTerminal token={token} serverId={terminalServerId} repoFullName={repo.full_name} branch={branch} sessionId={terminalSessionId} keySignal={keySignal} ctrlArmed={ctrlArmed} shiftArmed={shiftArmed} altArmed={altArmed} onModifierConsumed={consumeModifier}/> : file ? <CodeEditor value={draft} onChange={setDraft}/> : null}
         <div className="studio-bottom-dock">
-          {terminalOpen && <div className="studio-terminal-keybar">
+          {terminalOpen && <div className="studio-terminal-keybar" onPointerDown={event => { if (event.target.closest('button')) event.preventDefault() }}>
             <button className={ctrlArmed ? 'armed' : ''} onClick={() => {setCtrlArmed(v => !v);setShiftArmed(false);setAltArmed(false)}}>Ctrl</button>
             <button className={altArmed ? 'armed' : ''} onClick={() => {setAltArmed(v => !v);setCtrlArmed(false);setShiftArmed(false)}}>Alt</button>
             <button onClick={() => sendTerminalKey('\u001b')}>Esc</button>

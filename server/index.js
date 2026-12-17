@@ -505,7 +505,7 @@ const server = http.createServer(async (req, res) => {
       const tmuxSession = active?.tmuxSession || ''
       const tmuxBase = 'vpsx_' + createHash('sha256').update(user.id + ':' + serverId + ':' + sessionId).digest('hex').slice(0, 24)
       const command = tmuxSession
-        ? 'tmux send-keys -t ' + shellQuote(tmuxSession) + ' C-c'
+        ? 'tmux send-keys -t ' + shellQuote(tmuxSession + ':0.0') + ' C-c'
         : 'for session in $(tmux list-sessions -F "#{session_name}" 2>/dev/null | grep -E "^' + tmuxBase + '(_|$)"); do tmux send-keys -t "$session" C-c; done'
       await new Promise((resolve, reject) => {
         const client = new Client()
@@ -813,7 +813,8 @@ websocketServer.on('connection', (ws, req, grant) => {
       checkStream.on('data', data => { tmuxPath += data.toString().trim() })
       checkStream.once('close', code => {
         if (code !== 0 || !tmuxPath) return openRegularShell(workspacePath)
-        client.exec(tmuxPath + ' new-session -A -s ' + tmuxSession + (workspacePath ? ' -c ' + workspaceQuoted : ''), { pty: { term: 'xterm-256color', cols: 100, rows: 30 } }, (error, shell) => {
+        const tmuxCommand = 'if ! ' + tmuxPath + ' has-session -t ' + tmuxSession + ' 2>/dev/null; then ' + tmuxPath + ' new-session -d -s ' + tmuxSession + (workspacePath ? ' -c ' + workspaceQuoted : '') + '; fi && ' + tmuxPath + ' set-option -t ' + tmuxSession + ' status off && ' + tmuxPath + ' set-option -t ' + tmuxSession + ' window-size latest && ' + tmuxPath + ' attach-session -t ' + tmuxSession
+        client.exec(tmuxCommand, { pty: { term: 'xterm-256color', cols: 100, rows: 30 } }, (error, shell) => {
           if (error) return openRegularShell(workspacePath)
           attach(shell, true)
         })
@@ -907,7 +908,8 @@ websocketServer.on('connection', (ws, req, grant) => {
     if (!stream || closed) return
     let message
     try { message = JSON.parse(raw.toString()) } catch { return }
-    if (message.type === 'input' && typeof message.data === 'string' && message.data.length <= 8192) stream.write(message.data)
+    if (message.type === 'ping') { if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'pong' })) }
+    else if (message.type === 'input' && typeof message.data === 'string' && message.data.length <= 8192) stream.write(message.data)
     else if (message.type === 'resize') {
       const cols = Math.max(20, Math.min(300, Number(message.cols) || 100))
       const rows = Math.max(5, Math.min(120, Number(message.rows) || 30))
@@ -918,7 +920,7 @@ websocketServer.on('connection', (ws, req, grant) => {
     if (closed) return
     client.connect({
       host, port: record.port, username: record.username, password: decryptSecret(record.secret), readyTimeout: 20000,
-      keepaliveInterval: 15000, keepaliveCountMax: 3,
+      keepaliveInterval: 10000, keepaliveCountMax: 6,
       hostVerifier: key => {
         const fingerprint = createHash('sha256').update(key).digest('base64')
         const expected = Buffer.from(record.hostKeyFingerprint || '')
