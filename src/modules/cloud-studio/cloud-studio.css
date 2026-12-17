@@ -418,3 +418,42 @@
   .cloud-studio-page .studio-bottom-dock:has(.studio-terminal-keybar) .studio-terminal-keybar{gap:4px!important;padding:0 5px!important}
   .cloud-studio-page .studio-bottom-dock:has(.studio-terminal-keybar) .studio-terminal-keybar button{min-width:35px!important;padding:0 8px!important}
 }
+
+
+/* Terminal behaves like a native mobile shell: preserve keyboard focus and fit rows */
+.cloud-studio-page .studio-terminal-panel{
+  display:flex!important;
+  flex-direction:column!important;
+  min-width:0!important;
+  min-height:0!important;
+  flex:1 1 auto!important;
+  overflow:hidden!important;
+}
+.cloud-studio-page .studio-terminal-status{flex:0 0 auto!important}
+.cloud-studio-page .studio-terminal-host{
+  min-width:0!important;
+  min-height:0!important;
+  flex:1 1 0!important;
+  width:100%!important;
+  overflow:hidden!important;
+  touch-action:pan-y!important;
+}
+.cloud-studio-page .studio-terminal-host .xterm,
+.cloud-studio-page .studio-terminal-host .xterm-screen,
+.cloud-studio-page .studio-terminal-host .xterm-viewport{
+  width:100%!important;
+  height:100%!important;
+}
+.cloud-studio-page .studio-terminal-keybar{
+  flex-shrink:0!important;
+  overscroll-behavior-x:contain!important;
+  touch-action:pan-x!important;
+  user-select:none!important;
+  -webkit-user-select:none!important;
+}
+.cloud-studio-page .studio-terminal-keybar button{
+  user-select:none!important;
+  -webkit-user-select:none!important;
+  -webkit-touch-callout:none!important;
+  touch-action:manipulation!important;
+}
