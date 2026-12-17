@@ -908,7 +908,8 @@ websocketServer.on('connection', (ws, req, grant) => {
     if (!stream || closed) return
     let message
     try { message = JSON.parse(raw.toString()) } catch { return }
-    if (message.type === 'input' && typeof message.data === 'string' && message.data.length <= 8192) stream.write(message.data)
+    if (message.type === 'ping') { if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'pong' })) }
+    else if (message.type === 'input' && typeof message.data === 'string' && message.data.length <= 8192) stream.write(message.data)
     else if (message.type === 'resize') {
       const cols = Math.max(20, Math.min(300, Number(message.cols) || 100))
       const rows = Math.max(5, Math.min(120, Number(message.rows) || 30))
